@@ -2,6 +2,8 @@
 
 The separately gated v1.1-B recipe experiment offers `get_recipe_decoder_capabilities`, `inspect_process_recipe`, `find_production_recipes` and `query_recipe_graph`. Start by obtaining a current epoch; pass it as a string to subsequent calls. Reload invalidates old pages and graphs. Preserve alternative routes and partial/unknown fields; inventory capabilities do not establish machine recipe semantics. Optional `routes` maps resource keys to recipe IDs and `alternatives` maps `recipeId:inputIndex` to resource keys for metadata material planning. Co-products, remainders, wear and runtime feasibility are not automatically credited or guaranteed. Both experimental switches described in README are required; stable clients retain the existing tools and responses.
 
+For cancellable graph queries, pass `mode: "start"` with the target and budgets. Use the returned job with `mode: "page"`, epoch, offset and limit; repeat pages read the same immutable result. `mode: "cancel"` releases the job. Jobs belong to the authenticated credential, expire after 60 seconds, and are discarded on reload or server shutdown. Obtain a fresh epoch and start a new job after reload. `mode: "inline"` remains a bounded single request; it does not create a persistent task.
+
 The MCP server now includes an agent runtime on top of the bridge tools. The bridge tools are the
 agent's "body": move, mine, look. The runtime adds the state an autonomous Minecraft agent needs to
 work across many sessions:

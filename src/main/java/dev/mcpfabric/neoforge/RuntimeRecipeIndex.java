@@ -2,6 +2,7 @@ package dev.mcpfabric.neoforge;
 
 import dev.mcpfabric.recipes.ProcessRecipe;
 import dev.mcpfabric.recipes.ProductionGraph;
+import dev.mcpfabric.recipes.RecipeGraphJobs;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import java.util.*;
@@ -10,6 +11,7 @@ import java.util.concurrent.*;
 /** Server-thread copy, then immutable-only worker indexing. Reload abandons all old work. */
 public final class RuntimeRecipeIndex implements AutoCloseable {
 	private final MinecraftServer server;
+	private final RecipeGraphJobs graphJobs = new RecipeGraphJobs();
 	private final ThreadPoolExecutor worker = new ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS,
 		new ArrayBlockingQueue<>(1), r -> {
 		var t = new Thread(r, "bridge-recipe-index"); t.setDaemon(true); return t;
@@ -27,6 +29,7 @@ public final class RuntimeRecipeIndex implements AutoCloseable {
 	public RuntimeRecipeIndex(MinecraftServer server) { this.server = server; }
 	public void invalidate() {
 		checkThread(); epoch++;
+		graphJobs.invalidate();
 		manager = server.getRecipeManager();
 		if (building != null) building.cancel(true);
 		worker.purge();
@@ -35,6 +38,7 @@ public final class RuntimeRecipeIndex implements AutoCloseable {
 	}
 	public void tick() {
 		checkThread();
+		graphJobs.expire(System.nanoTime());
 		if (manager != server.getRecipeManager()) invalidate();
 		if (state.equals("cold")) {
 			pending = server.getRecipeManager().getRecipes().iterator(); rows = new ArrayList<>(); state = "copying";
@@ -68,6 +72,7 @@ public final class RuntimeRecipeIndex implements AutoCloseable {
 		}
 	}
 	public long epoch() { checkThread(); return epoch; }
+	public RecipeGraphJobs jobs() {checkThread();return graphJobs;}
 	public String state() { checkThread(); return state; }
 	public int decoded() { checkThread(); return rows == null ? 0 : rows.size(); }
 	public int failures() { checkThread(); return failures; }
@@ -84,5 +89,5 @@ public final class RuntimeRecipeIndex implements AutoCloseable {
 		checkThread(); return requestedEpoch == epoch ? ready : null;
 	}
 	private void checkThread() { if (!server.isSameThread()) throw new IllegalStateException("server thread required"); }
-	@Override public void close() { checkThread(); invalidate(); worker.shutdownNow(); state = "closed"; }
+	@Override public void close() { checkThread(); invalidate(); graphJobs.close(); worker.shutdownNow(); state = "closed"; }
 }

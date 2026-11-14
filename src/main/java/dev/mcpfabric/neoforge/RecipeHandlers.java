@@ -35,6 +35,7 @@ final class RecipeHandlers {
 	static void register(RpcRouter router,Supplier<RuntimeRecipeIndex> service) {
 		router.register("experimental.recipeCapabilities",ctx->onServer(ctx,service,index->{
 			var o=envelope(index);o.addProperty("experimental",true);o.addProperty("minecraft_version","1.21.1");
+			o.add("decoder_contracts",JSON.toJsonTree(RuntimeRecipeDecoder.capabilities()));
 			o.add("coverage",JSON.toJsonTree(index.coverage()));o.add("metrics",JSON.toJsonTree(index.metrics()));
 			o.addProperty("create_contract","6.0.10");o.addProperty("unsupported_policy","unknown_contracts_are_not_executed");
 			o.addProperty("read_budget","8 recipes/tick; cooperative 2ms; cannot preempt synchronous getters");return o;
@@ -56,12 +57,28 @@ final class RecipeHandlers {
 			onServer(ctx,service,index->{if(index.current(e)!=graph)throw new RpcException("stale_epoch","Recipes changed during query.");return true;});return o;
 		});
 		router.register("experimental.recipeGraph",ctx->{
+			String mode=ctx.optString("mode","inline");
+			if(mode.equals("page")||mode.equals("cancel"))return onServer(ctx,service,index->{
+				long e=epoch(ctx);if(e!=index.epoch())throw new RpcException("stale_epoch","Recipes changed.");
+				String job=ctx.getString("job");if(job.length()>128)throw RpcException.badRequest("Invalid graph job.");
+				if(mode.equals("cancel")){var response=new JsonObject();response.addProperty("cancelled",index.jobs().cancel(ctx.credentialId(),job));return response;}
+				try{return index.jobs().page(ctx.credentialId(),job,e,ctx.optInt("offset",0),ctx.optInt("limit",20),System.nanoTime(),()->McpFabric.readCredentialIsActive(ctx.credentialId()));}
+				catch(IllegalArgumentException error){throw RpcException.badRequest("Invalid graph page.");}
+			});
+			if(!mode.equals("inline")&&!mode.equals("start"))throw RpcException.badRequest("Invalid graph mode.");
 			String target=resource(ctx);int depth=ctx.optInt("depth",4),limit=ctx.optInt("maxRoutes",64);
 			if(depth<0||depth>12||limit<1||limit>128)throw RpcException.badRequest("Invalid graph budget.");
+			long amount=ctx.optLong("amount",1);if(amount<1||amount>1_000_000_000L)throw RpcException.badRequest("Invalid target amount.");
+			var routeChoices=selections(ctx,"routes",256);var ingredientChoices=selections(ctx,"alternatives",1024);
+			if(mode.equals("start"))return onServer(ctx,service,index->{
+				long e=epoch(ctx);var snapshot=index.current(e);if(snapshot==null)throw new RpcException(index.epoch()!=e?"stale_epoch":"index_not_ready","Obtain a current ready epoch.");
+				String job=index.jobs().start(ctx.credentialId(),e,snapshot,target,depth,limit,amount,routeChoices,ingredientChoices,System.nanoTime(),()->McpFabric.readCredentialIsActive(ctx.credentialId()));
+				if(job==null)throw new RpcException("quota_exceeded","Graph task budget exhausted.");
+				var response=new JsonObject();response.addProperty("job",job);response.addProperty("epoch",Long.toString(e));response.addProperty("status","accepted");return response;
+			});
 			long e=epoch(ctx);var graph=onServer(ctx,service,index->{var g=index.current(e);if(g==null)throw new RpcException(index.epoch()!=e?"stale_epoch":"index_not_ready","Obtain a current ready epoch.");return g;});
 			var result=graph.query(target,depth,limit,()->Thread.currentThread().isInterrupted());
-			long amount=ctx.optLong("amount",1);if(amount<1||amount>1_000_000_000L)throw RpcException.badRequest("Invalid target amount.");
-			var materials=MaterialPlanner.plan(graph,target,amount,selections(ctx,"routes",256),selections(ctx,"alternatives",1024));
+			var materials=MaterialPlanner.plan(graph,target,amount,routeChoices,ingredientChoices);
 			onServer(ctx,service,index->{if(index.current(e)!=graph)throw new RpcException("stale_epoch","Recipes changed during query.");return true;});
 			var o=new JsonObject();o.addProperty("epoch",Long.toString(e));var body=JSON.toJsonTree(result).getAsJsonObject();body.addProperty("epoch",Long.toString(e));o.add("graph",body);o.add("materials",JSON.toJsonTree(materials));return o;
 		});

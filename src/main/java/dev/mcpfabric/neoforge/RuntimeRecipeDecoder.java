@@ -1,6 +1,7 @@
 package dev.mcpfabric.neoforge;
 
 import dev.mcpfabric.recipes.ProcessRecipe;
+import dev.mcpfabric.recipes.RecipeDecoderRegistry;
 import dev.mcpfabric.McpFabric;
 import dev.mcpfabric.adapters.CreateAdapterProvider;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -11,6 +12,22 @@ import java.util.*;
 /** Explicit class contracts; unknown recipe code is never invoked for display results. */
 public final class RuntimeRecipeDecoder {
 	private RuntimeRecipeDecoder() {}
+	@FunctionalInterface public interface Decoder {
+		ProcessRecipe decode(MinecraftServer server,RecipeHolder<?> holder);
+	}
+	private static volatile RecipeDecoderRegistry<Decoder> extensions=new RecipeDecoderRegistry<>(Map.of());
+	/** Trusted integration setup only. Exact runtime contracts cannot be replaced while a server is live. */
+	public static synchronized void register(RecipeDecoderRegistry.Contract contract,Decoder decoder) {
+		if(dev.mcpfabric.ServerHolder.get()!=null)throw new IllegalStateException("Register decoders before server start");
+		extensions=extensions.with(contract,decoder);
+	}
+	public static Map<String,Object> capabilities() {
+		return Map.of("vanilla_version","1.21.1","vanilla_serializers",new TreeSet<>(VANILLA.values()),
+			"create_version","6.0.10","create_status",CreateAdapterProvider.status(McpFabric.platform()),
+			"create_types",List.of("mixing","pressing","crushing","milling","cutting","deploying","filling","emptying","compacting","sequenced_assembly"),
+			"kubejs_wrapper_version","2101.7.2-build.368","kubejs_loaded_version",McpFabric.platform().loadedMods().getOrDefault("kubejs","absent"),
+			"extension_contracts",extensions.contracts(),"unknown_contract_status","unsupported","completeness","partial_metadata_not_runtime_feasibility");
+	}
 	private static final Map<String, String> VANILLA = Map.ofEntries(
 		Map.entry("net.minecraft.world.item.crafting.ShapedRecipe", "minecraft:crafting_shaped"),
 		Map.entry("net.minecraft.world.item.crafting.ShapelessRecipe", "minecraft:crafting_shapeless"),
@@ -26,13 +43,36 @@ public final class RuntimeRecipeDecoder {
 		// Registry identity lookup uses the actual registered object, not its namespace as a decoder.
 		String type = String.valueOf(BuiltInRegistries.RECIPE_TYPE.getKey(recipe.getType()));
 		String serializer = String.valueOf(BuiltInRegistries.RECIPE_SERIALIZER.getKey(recipe.getSerializer()));
+		var contract=new RecipeDecoderRegistry.Contract(McpFabric.platform().minecraftVersion(),CreateAdapterProvider.version(McpFabric.platform()),type,serializer,recipe.getClass().getName(),recipe.getSerializer().getClass().getName());
+		var extension=extensions.find(contract);
+		if(extension.isPresent()) {
+			try {return extension.get().decode(server,holder);}
+			catch(RuntimeException error) {return new ProcessRecipe(id,type,serializer,"registered_extension","partial",List.of(),List.of(),List.of("extension_read_failed:"+error.getClass().getSimpleName()));}
+		}
 		if ("detected".equals(CreateAdapterProvider.status(McpFabric.platform())) && Create610RecipeDecoder.supports(recipe,type,serializer)) {
 			try { return Create610RecipeDecoder.decode(id,recipe,type,serializer); }
 			catch (ReflectiveOperationException | RuntimeException error) {
 				return new ProcessRecipe(id,type,serializer,"create-6.0.10","partial",List.of(),List.of(),List.of("contract_read_failed:"+error.getClass().getSimpleName()));
 			}
 		}
-		if (!serializer.equals(VANILLA.get(recipe.getClass().getName())))
+		boolean kube=false;
+		String kubeClass=recipe.getClass().getName();
+		if("2101.7.2-build.368".equals(McpFabric.platform().loadedMods().get("kubejs")) && type.equals("minecraft:crafting") &&
+				(kubeClass.equals("dev.latvian.mods.kubejs.recipe.special.ShapelessKubeJSRecipe") || kubeClass.equals("dev.latvian.mods.kubejs.recipe.special.ShapedKubeJSRecipe"))) {
+			String shape=kubeClass.contains("Shapeless")?"shapeless":"shaped";
+			if(serializer.equals("kubejs:"+shape) && recipe.getSerializer().getClass().getName().equals(kubeClass+"$SerializerKJS")) {
+				try {
+					var getter=recipe.getClass().getMethod("kjs$getModifyResult");
+					if(!getter.getDeclaringClass().getName().equals(kubeClass))throw new ReflectiveOperationException();
+					Object modifier=getter.invoke(recipe);
+					if(modifier instanceof String text && !text.isEmpty())return new ProcessRecipe(id,type,serializer,"kubejs-2101.7.2-build.368","dynamic",List.of(),List.of(),List.of("dynamic_modify_result_callback_not_executed"));
+					String nativeClass=shape.equals("shapeless")?ShapelessRecipe.class.getName():ShapedRecipe.class.getName();
+					if(!recipe.getClass().getMethod("getIngredients").getDeclaringClass().getName().equals(nativeClass))throw new ReflectiveOperationException();
+					kube=true;
+				}catch(ReflectiveOperationException error){return new ProcessRecipe(id,type,serializer,"kubejs-2101.7.2-build.368","partial",List.of(),List.of(),List.of("wrapper_contract_unavailable"));}
+			}
+		}
+		if (!kube && !serializer.equals(VANILLA.get(recipe.getClass().getName())))
 			return new ProcessRecipe(id, type, serializer, "none", "unsupported", List.of(), List.of(), List.of("unknown_recipe_contract"));
 		var inputs = new ArrayList<ProcessRecipe.Input>();
 		if (recipe.getIngredients().size() > 16) return new ProcessRecipe(id, type, serializer, "vanilla-1.21.1", "partial", List.of(), List.of(), List.of("ingredient_limit"));
@@ -47,8 +87,9 @@ public final class RuntimeRecipeDecoder {
 		// These fields must be present before a full process can be claimed exact.
 		unknown.addAll(List.of("remaining_items", "machine_runtime_conditions", "item_components"));
 		var conditions=new TreeMap<String,String>();conditions.put("processing_category",type);
+		conditions.put("dynamic_result",kube?"not_proven_no_modify_result_callback":"false_for_audited_native_class");
 		if(recipe instanceof AbstractCookingRecipe cooking) { conditions.put("duration",Integer.toString(cooking.getCookingTime()));conditions.put("duration_unit","game_ticks"); }
 		else conditions.put("duration_status","not_specified_by_recipe");
-		return new ProcessRecipe(id, type, serializer, "vanilla-1.21.1", "partial", inputs, outputs, unknown,conditions,List.of());
+		return new ProcessRecipe(id, type, serializer, kube?"kubejs-2101.7.2-build.368":"vanilla-1.21.1", "partial", inputs, outputs, unknown,conditions,List.of());
 	}
 }
