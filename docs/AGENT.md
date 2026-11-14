@@ -1,5 +1,7 @@
 # Agent runtime
 
+The separately gated v1.1-B recipe experiment offers `get_recipe_decoder_capabilities`, `inspect_process_recipe`, `find_production_recipes` and `query_recipe_graph`. Start by obtaining a current epoch; pass it as a string to subsequent calls. Reload invalidates old pages and graphs. Preserve alternative routes and partial/unknown fields; inventory capabilities do not establish machine recipe semantics. Optional `routes` maps resource keys to recipe IDs and `alternatives` maps `recipeId:inputIndex` to resource keys for metadata material planning. Co-products, remainders, wear and runtime feasibility are not automatically credited or guaranteed. Both experimental switches described in README are required; stable clients retain the existing tools and responses.
+
 The MCP server now includes an agent runtime on top of the bridge tools. The bridge tools are the
 agent's "body": move, mine, look. The runtime adds the state an autonomous Minecraft agent needs to
 work across many sessions:

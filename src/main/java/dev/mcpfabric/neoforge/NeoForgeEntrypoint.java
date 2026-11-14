@@ -29,9 +29,11 @@ import net.minecraft.server.level.ServerLevel;
 @Mod(McpFabric.MOD_ID)
 public final class NeoForgeEntrypoint {
 	private static ProbeService probeService;
+	private static RuntimeRecipeIndex recipeIndex;
 	public NeoForgeEntrypoint(IEventBus modBus, ModContainer container, Dist dist) {
 		McpFabric.init(new NeoForgePlatform(container, dist));
 		if (Boolean.getBoolean("mechagent.experimentalCapabilityProbe")) ProbeHandlers.register(McpFabric.router(), () -> probeService);
+		if (Boolean.getBoolean("mechagent.experimentalRecipeIntelligence")) RecipeHandlers.register(McpFabric.router(), () -> recipeIndex);
 
 		IEventBus bus = NeoForge.EVENT_BUS;
 		bus.addListener(NeoForgeEntrypoint::onServerStarted);
@@ -40,6 +42,7 @@ public final class NeoForgeEntrypoint {
 		bus.addListener(NeoForgeEntrypoint::onServerTick);
 		bus.addListener(NeoForgeEntrypoint::onChunkUnloaded);
 		bus.addListener(NeoForgeEntrypoint::onLevelUnloaded);
+		bus.addListener(NeoForgeEntrypoint::onDatapackSync);
 		bus.addListener(EventPriority.LOWEST, NeoForgeEntrypoint::onChat);
 		bus.addListener(NeoForgeEntrypoint::onPlayerJoin);
 		bus.addListener(NeoForgeEntrypoint::onPlayerLeave);
@@ -50,10 +53,12 @@ public final class NeoForgeEntrypoint {
 	private static void onServerStarted(ServerStartedEvent event) {
 		McpFabric.onServerStarted(event.getServer());
 		probeService = new ProbeService(event.getServer());
+		if (Boolean.getBoolean("mechagent.experimentalRecipeIntelligence")) recipeIndex = new RuntimeRecipeIndex(event.getServer());
 	}
 
 	private static void onServerStopping(ServerStoppingEvent event) {
 		if (probeService != null) { probeService.close(); probeService = null; }
+		if (recipeIndex != null) { recipeIndex.close(); recipeIndex = null; }
 		McpFabric.onServerStopping(event.getServer());
 	}
 
@@ -63,7 +68,15 @@ public final class NeoForgeEntrypoint {
 
 	private static void onServerTick(ServerTickEvent.Post event) {
 		if (probeService != null) probeService.tick(System.nanoTime());
+		if (recipeIndex != null) recipeIndex.tick();
 		McpFabric.onServerTick(event.getServer());
+	}
+	private static void onDatapackSync(net.neoforged.neoforge.event.OnDatapackSyncEvent event) {
+		if (event.getPlayer() != null) return;
+		var index=recipeIndex;if(index==null)return;
+		var server=event.getPlayerList().getServer();
+		if(server.isSameThread())index.invalidate();
+		else server.execute(()->{if(recipeIndex==index)index.invalidate();});
 	}
 
 	private static void onChunkUnloaded(ChunkEvent.Unload event) {

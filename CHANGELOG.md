@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+- Add opt-in runtime recipe metadata, reload epochs and bounded alternative production graphs for the v1.1-B experiment. Unknown contracts and incomplete material models remain explicit; these tools are not enabled in the stable release.
+
 ## [1.0.0] - 2026-11-11
 
 - Ship the first GitHub release for Minecraft 1.21.1, NeoForge 21.1.248 and Create 6.0.10.

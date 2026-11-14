@@ -39,7 +39,7 @@ function agentMethods() {
 
 test("every tool calls a bridge method the mod registers, and every method is used", () => {
   // Explicitly opt-in RPCs are not part of the default MCP catalogue.
-  const registered = new Set([...registeredMethods()].filter((m) => !m.startsWith("experimental.probe")));
+  const registered = new Set([...registeredMethods()].filter((m) => !m.startsWith("experimental.probe") && !m.startsWith("experimental.recipe")));
   const agent = agentMethods();
   assert.ok(agent.size > 0, "no bridge.call calls found under mcp-server/src/");
   const used = new Set([...TOOLS.map((tool) => tool.method), ...agent]);
@@ -54,6 +54,14 @@ test("experimental probe RPCs stay opt-in and are absent from the MCP catalogue"
   const entry = readFileSync(join(repoRoot, "src", "main", "java", "dev", "mcpfabric", "neoforge", "NeoForgeEntrypoint.java"), "utf8");
   assert.match(entry, /if\s*\(Boolean\.getBoolean\("mechagent\.experimentalCapabilityProbe"\)\)\s*ProbeHandlers\.register/);
   assert.deepEqual(TOOLS.filter((tool) => experimental.includes(tool.method)).map((tool) => tool.method), []);
+});
+
+test("experimental recipe RPCs stay opt-in and preserve the default catalogue", () => {
+  const experimental = [...registeredMethods()].filter((m) => m.startsWith("experimental.recipe")).sort();
+  assert.deepEqual(experimental, ["experimental.recipeCapabilities", "experimental.recipeFind", "experimental.recipeGraph", "experimental.recipeInspect"]);
+  const entry = readFileSync(join(repoRoot, "src", "main", "java", "dev", "mcpfabric", "neoforge", "NeoForgeEntrypoint.java"), "utf8");
+  assert.match(entry, /if\s*\(Boolean\.getBoolean\("mechagent\.experimentalRecipeIntelligence"\)\)\s*RecipeHandlers\.register/);
+  assert.deepEqual(TOOLS.filter((tool) => experimental.includes(tool.method)), []);
 });
 
 test("every tool states all four MCP hints, consistently", () => {

@@ -22,6 +22,14 @@ export interface ToolAnnotations {
 
 /** Only reads the game. */
 export const READ: ToolAnnotations = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
+
+/** Requires a separate opt-in on both MCP and Bridge; excluded from the v1.0 catalogue. */
+export const EXPERIMENTAL_RECIPE_TOOLS: ToolDef[] = [
+  { name: "get_recipe_decoder_capabilities", method: "experimental.recipeCapabilities", title: "Recipe decoder capabilities", description: "Experimental runtime recipe epoch, decoder coverage and bounded index progress. Partial metadata does not prove executable machine conditions.", inputSchema: {}, annotations: READ },
+  { name: "inspect_process_recipe", method: "experimental.recipeInspect", title: "Inspect runtime process recipe", description: "Decode an active server recipe using audited contracts. Unknown fields stay explicit; does not execute or roll recipes.", inputSchema: { epoch: z.string().max(32), recipeId: z.string().max(256) }, annotations: READ },
+  { name: "find_production_recipes", method: "experimental.recipeFind", title: "Find production routes", description: "Read a stable page of producers from the current immutable index. Supply item:namespace:id or fluid:namespace:id and the current epoch. Reload invalidates all pages.", inputSchema: { epoch: z.string().max(32), target: z.string().max(270), offset: z.number().int().min(0).max(32768).optional(), limit: z.number().int().min(1).max(50).optional() }, annotations: READ },
+  { name: "query_recipe_graph", method: "experimental.recipeGraph", title: "Query production dependency graph", description: "Experimental bounded alternative-route graph. Reports missing dependencies and cycles; not a globally optimized bill of materials or a guarantee of production.", inputSchema: { epoch: z.string().max(32), target: z.string().max(270), depth: z.number().int().min(0).max(12).optional(), maxRoutes: z.number().int().min(1).max(128).optional(), amount: z.number().int().min(1).max(1_000_000_000).optional(), routes: z.record(z.string().max(512), z.string().max(512)).optional(), alternatives: z.record(z.string().max(512), z.string().max(512)).optional() }, annotations: READ },
+];
 /** Changes the world or inventories in a way that cannot simply be undone; repeating it acts again. */
 export const WRITE: ToolAnnotations = { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false };
 /** Replaces state with the given value; repeating the same call changes nothing more. */

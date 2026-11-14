@@ -14,22 +14,28 @@ public final class RuntimeRecipeIndex implements AutoCloseable {
 		new ArrayBlockingQueue<>(1), r -> {
 		var t = new Thread(r, "bridge-recipe-index"); t.setDaemon(true); return t;
 	});
-	private long epoch;
+	private long epoch = new java.security.SecureRandom().nextLong() & Long.MAX_VALUE;
+	private Object manager;
 	private Iterator<RecipeHolder<?>> pending;
 	private ArrayList<ProcessRecipe> rows;
 	private Future<ProductionGraph> building;
 	private ProductionGraph ready;
 	private int failures;
+	private long estimatedBytes, copyNanos, maxTickNanos, startedNanos, indexNanos;
+	private final Map<String,Integer> coverage = new TreeMap<>();
 	private String state = "cold";
 	public RuntimeRecipeIndex(MinecraftServer server) { this.server = server; }
 	public void invalidate() {
 		checkThread(); epoch++;
+		manager = server.getRecipeManager();
 		if (building != null) building.cancel(true);
 		worker.purge();
 		building = null; ready = null; pending = null; rows = null; failures = 0; state = "cold";
+		estimatedBytes=copyNanos=maxTickNanos=indexNanos=0;startedNanos=System.nanoTime();coverage.clear();
 	}
 	public void tick() {
 		checkThread();
+		if (manager != server.getRecipeManager()) invalidate();
 		if (state.equals("cold")) {
 			pending = server.getRecipeManager().getRecipes().iterator(); rows = new ArrayList<>(); state = "copying";
 		}
@@ -37,9 +43,15 @@ public final class RuntimeRecipeIndex implements AutoCloseable {
 			long start = System.nanoTime(); int count = 0;
 			while (count++ < 8 && System.nanoTime() - start < 2_000_000 && pending.hasNext()) {
 				if (rows.size() >= 32768) { state = "truncated"; pending = null; break; }
-				try { rows.add(RuntimeRecipeDecoder.decode(server, pending.next())); }
+				try {
+					var row=RuntimeRecipeDecoder.decode(server, pending.next());
+					long bytes=estimate(row);
+					if(estimatedBytes+bytes>32L*1024*1024) {state="truncated";pending=null;break;}
+					rows.add(row);estimatedBytes+=bytes;coverage.merge(row.decoder()+":"+row.status(),1,Integer::sum);
+				}
 				catch (RuntimeException error) { failures++; }
 			}
+			long elapsed=System.nanoTime()-start;copyNanos+=elapsed;maxTickNanos=Math.max(maxTickNanos,elapsed);
 			if (pending != null && !pending.hasNext()) { pending = null; state = "indexing"; }
 			if (pending == null) {
 				var copied = List.copyOf(rows); long capturedEpoch = epoch;
@@ -52,12 +64,22 @@ public final class RuntimeRecipeIndex implements AutoCloseable {
 			catch (InterruptedException ex) { Thread.currentThread().interrupt(); state = "error"; }
 			catch (ExecutionException | CancellationException ex) { state = "error"; }
 			building = null;
+			indexNanos=System.nanoTime()-startedNanos;
 		}
 	}
 	public long epoch() { checkThread(); return epoch; }
 	public String state() { checkThread(); return state; }
 	public int decoded() { checkThread(); return rows == null ? 0 : rows.size(); }
 	public int failures() { checkThread(); return failures; }
+	public Map<String,Integer> coverage() {checkThread();return Map.copyOf(coverage);}
+	public Map<String,Long> metrics() {checkThread();return Map.of("estimated_metadata_bytes",estimatedBytes,"copy_nanos",copyNanos,"max_copy_tick_nanos",maxTickNanos,"elapsed_build_nanos",indexNanos);}
+	private static long estimate(ProcessRecipe r) {
+		long bytes=1024+r.id().length()*2L;
+		for(var input:r.inputs()){bytes+=128;for(var alt:input.alternatives())bytes+=64+alt.length()*2L;}
+		bytes+=r.outputs().size()*256L;
+		for(var step:r.steps())bytes+=estimate(step);
+		return bytes;
+	}
 	public ProductionGraph current(long requestedEpoch) {
 		checkThread(); return requestedEpoch == epoch ? ready : null;
 	}

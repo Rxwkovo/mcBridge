@@ -11,6 +11,7 @@ public final class ProductionGraph {
 		this.epoch = epoch;
 		var index = new TreeMap<String, List<ProcessRecipe>>();
 		for (var r : recipes) for (var o : r.outputs()) {
+			if (o.probability()!=null && o.probability()==0) continue;
 			var routes = index.computeIfAbsent(o.resource(), k -> new ArrayList<>());
 			if (!routes.contains(r)) routes.add(r);
 		}
