@@ -18,4 +18,15 @@ class MaterialPlannerTest {
 		var cycle=new ProductionGraph(1,List.of(recipe("a","x",1,"y"),recipe("b","y",1,"x")));
 		assertEquals("cycle_or_incomplete_graph",MaterialPlanner.plan(cycle,"x",1,Map.of(),Map.of()).unresolved().get("x"));
 	}
+	@Test void absentTargetAndUnsupportedFluidDoNotProduceACompletePlan() {
+		var noRoute=MaterialPlanner.plan(new ProductionGraph(1,List.of()),"unknown",1,Map.of(),Map.of());
+		assertEquals("target_producer_unresolved",noRoute.unresolved().get("unknown"));
+		assertTrue(noRoute.rawInputs().isEmpty());
+		var incomplete=new ProcessRecipe("a","test:type","test:serializer","test","partial",
+			List.of(new ProcessRecipe.Input(List.of("known"),1,"ingredient")),
+			List.of(new ProcessRecipe.Output("target",1,1.0)),List.of("custom_fluid_ingredient"));
+		var graph=new ProductionGraph(1,List.of(incomplete));
+		assertEquals("incomplete_declared_inputs",MaterialPlanner.plan(graph,"target",1,Map.of(),Map.of()).unresolved().get("target"));
+		assertTrue(ProbabilityAnalysis.analyze(incomplete,"target",1).expectedConsumables().isEmpty());
+	}
 }

@@ -15,6 +15,11 @@ public record ProcessRecipe(String id, String type, String serializer, String de
 			List<Input> inputs, List<Output> outputs, List<String> unknownFields) {
 		this(id, type, serializer, decoder, status, inputs, outputs, unknownFields, Map.of(), List.of());
 	}
+	public boolean hasCompleteDeclaredInputs() {
+		return !status.equals("dynamic") && !status.equals("unsupported")
+			&& !unknownFields.contains("custom_fluid_ingredient")
+			&& steps.stream().allMatch(ProcessRecipe::hasCompleteDeclaredInputs);
+	}
 	public record Input(List<String> alternatives, long amount, String role, List<String> tags) {
 		public Input { alternatives = List.copyOf(alternatives); tags = List.copyOf(tags); if (amount < 1) throw new IllegalArgumentException("amount"); }
 		public Input(List<String> alternatives,long amount,String role) { this(alternatives,amount,role,List.of()); }

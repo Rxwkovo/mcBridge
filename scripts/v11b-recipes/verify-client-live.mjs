@@ -1,0 +1,41 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import assert from 'node:assert/strict';
+import { createHash, randomBytes } from 'node:crypto';
+import { Client } from '../../mcp-server/node_modules/@modelcontextprotocol/sdk/dist/esm/client/index.js';
+import { StdioClientTransport } from '../../mcp-server/node_modules/@modelcontextprotocol/sdk/dist/esm/client/stdio.js';
+const repo=process.cwd(), game=path.resolve('integration-test/production-client/.minecraft/versions/Mechanomania');
+const config=JSON.parse((await fs.readFile(path.join(game,'config/mcpfabric.config.json'),'utf8')).replace(/^\uFEFF/,''));
+if(config.host!=='127.0.0.1'||!config.requireAuth||!config.readToken||config.enableWorldWrite||config.enableCommands||config.enablePlayerControl)throw Error('Unsafe isolated client configuration');
+const results=path.resolve('integration-test/v11b-client/runs',new Date().toISOString().replace(/\D/g,'').slice(0,14)+'-'+randomBytes(3).toString('hex'));await fs.mkdir(results,{recursive:true});
+const requireComplete=process.argv.includes('--require-complete');
+const client=new Client({name:'v11b-readonly-acceptance',version:'1'});
+const transport=new StdioClientTransport({command:process.execPath,args:[path.resolve('mcp-server/dist/index.js')],env:{...process.env,MCPFABRIC_URL:`http://127.0.0.1:${config.port}`,MCPFABRIC_TOKEN:config.readToken,MCPFABRIC_TOOLSETS:'world,readonly',MECHAGENT_EXPERIMENTAL_RECIPES:'true'},stderr:'ignore'});
+let records=[],failure;
+async function call(name,args={}){const start=performance.now();const response=await client.callTool({name,arguments:args});records.push({name,args,ms:performance.now()-start,response});await fs.writeFile(path.join(results,'mcp.json'),JSON.stringify(records,null,2));return response;}
+try {
+ await client.connect(transport);
+ const tools=await client.listTools();assert.ok(tools.tools.some(t=>t.name==='query_recipe_graph'));
+ let cap;
+ for(let i=0;i<600;i++){const r=await call('get_recipe_decoder_capabilities');if(!r.isError&&['ready','partial','truncated'].includes(r.structuredContent?.index_status)){cap=r.structuredContent;break;}await new Promise(resolve=>setTimeout(resolve,1000));}
+ assert.ok(cap,'integrated world index did not become ready');
+ await call('get_status');await call('get_environment_capabilities');
+ const found=await call('find_production_recipes',{epoch:cap.epoch,target:'item:create:precision_mechanism'});assert.ok(!found.isError);assert.ok(found.structuredContent.total>0);
+ const compressed=await call('inspect_process_recipe',{epoch:cap.epoch,recipeId:'create_compressed:mechanism'});
+ assert.ok(!compressed.isError,'Create Compressed dismantling recipe must exist on the active server');
+ assert.ok(compressed.structuredContent.recipe.outputs.some(output=>output.resource==='item:create:precision_mechanism'&&output.amount===9));
+ if(requireComplete) {
+  assert.equal(cap.index_status,'ready');assert.equal(cap.decoded,cap.active_recipe_count);
+  assert.ok(found.structuredContent.recipes.some(recipe=>recipe.id==='create_compressed:mechanism'),'complete reverse index must include dismantling');
+ }
+ for(const recipe of found.structuredContent.recipes)await call('inspect_process_recipe',{epoch:cap.epoch,recipeId:recipe.id});
+ for(const recipeId of ['minecraft:iron_ingot_from_smelting_iron_ore','create:mixing/brass_ingot','create:pressing/iron_ingot','create:crushing/iron_ore','create:milling/wheat','create:cutting/bamboo_planks','create:deploying/andesite_alloy','create:filling/honey_bottle','create:emptying/honey_bottle','create:compacting/blaze_cake']) {
+  await call('inspect_process_recipe',{epoch:cap.epoch,recipeId});
+ }
+ const graph=await call('query_recipe_graph',{epoch:cap.epoch,target:'item:create:precision_mechanism',depth:6,maxRoutes:128});assert.ok(!graph.isError);
+}catch(error){failure={name:error.name,message:error.message};console.error(error.message);}
+finally {
+ await client.close();const mods={};for(const name of await fs.readdir(path.join(game,'mods')))if(name.endsWith('.jar'))mods[name]=createHash('sha256').update(await fs.readFile(path.join(game,'mods',name))).digest('hex');
+ await fs.writeFile(path.join(results,'manifest.json'),JSON.stringify({mods,failure,readOnly:true,requireComplete,gameDirectory:'integration-test/production-client/.minecraft/versions/Mechanomania'},null,2));console.log(JSON.stringify({results,failure}));
+}
+if(failure)process.exitCode=1;

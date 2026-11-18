@@ -21,6 +21,7 @@ final class RecipeHandlers {
 			Gates.registryRead();
 			if(ctx.credentialId()==null || !McpFabric.readCredentialIsActive(ctx.credentialId()))throw new RpcException("forbidden","Recipe read authorization required.");
 			var index=service.get();if(index==null)throw RpcException.unavailable("Recipe index unavailable.");
+			index.refreshManager();
 			return action.run(index);
 		});
 	}
@@ -30,6 +31,7 @@ final class RecipeHandlers {
 	private static JsonObject envelope(RuntimeRecipeIndex index) {
 		var o=new JsonObject();o.addProperty("schema_version",1);o.addProperty("epoch",Long.toString(index.epoch()));
 		o.addProperty("index_status",index.state());o.addProperty("decoded",index.decoded());o.addProperty("failures",index.failures());
+		o.addProperty("active_recipe_count",index.totalRecipes());
 		o.addProperty("source","active_server_recipe_manager");return o;
 	}
 	static void register(RpcRouter router,Supplier<RuntimeRecipeIndex> service) {
@@ -43,8 +45,7 @@ final class RecipeHandlers {
 		router.register("experimental.recipeInspect",ctx->onServer(ctx,service,index->{
 			if(index.epoch()!=epoch(ctx))throw new RpcException("stale_epoch","Recipes changed; obtain a new epoch.");
 			String id=ctx.getString("recipeId");if(id.length()>256 || ResourceLocation.tryParse(id)==null)throw RpcException.badRequest("Invalid recipe ID.");
-			var server=ServerHolder.get();var holder=server.getRecipeManager().byKey(ResourceLocation.parse(id)).orElseThrow(()->RpcException.notFound("Recipe not loaded."));
-			var o=envelope(index);o.add("recipe",JSON.toJsonTree(RuntimeRecipeDecoder.decode(server,holder)));return o;
+			var o=envelope(index);o.add("recipe",JSON.toJsonTree(index.inspect(ResourceLocation.parse(id))));return o;
 		}));
 		router.register("experimental.recipeFind",ctx->{
 			String target=resource(ctx);int offset=ctx.optInt("offset",0),limit=ctx.optInt("limit",20);
@@ -54,7 +55,7 @@ final class RecipeHandlers {
 			var recipes=graph.find(target);var o=new JsonObject();o.addProperty("epoch",Long.toString(e));o.addProperty("total",recipes.size());
 			o.add("recipes",JSON.toJsonTree(recipes.stream().skip(offset).limit(limit).toList()));
 			if(offset+limit<recipes.size())o.addProperty("nextOffset",offset+limit);
-			onServer(ctx,service,index->{if(index.current(e)!=graph)throw new RpcException("stale_epoch","Recipes changed during query.");return true;});return o;
+			o.add("index",onServer(ctx,service,index->{if(index.current(e)!=graph)throw new RpcException("stale_epoch","Recipes changed during query.");return envelope(index);}));return o;
 		});
 		router.register("experimental.recipeGraph",ctx->{
 			String mode=ctx.optString("mode","inline");
@@ -62,7 +63,7 @@ final class RecipeHandlers {
 				long e=epoch(ctx);if(e!=index.epoch())throw new RpcException("stale_epoch","Recipes changed.");
 				String job=ctx.getString("job");if(job.length()>128)throw RpcException.badRequest("Invalid graph job.");
 				if(mode.equals("cancel")){var response=new JsonObject();response.addProperty("cancelled",index.jobs().cancel(ctx.credentialId(),job));return response;}
-				try{return index.jobs().page(ctx.credentialId(),job,e,ctx.optInt("offset",0),ctx.optInt("limit",20),System.nanoTime(),()->McpFabric.readCredentialIsActive(ctx.credentialId()));}
+			try {var page=index.jobs().page(ctx.credentialId(),job,e,ctx.optInt("offset",0),ctx.optInt("limit",20),System.nanoTime(),()->McpFabric.readCredentialIsActive(ctx.credentialId()));page.add("index",envelope(index));return page;}
 				catch(IllegalArgumentException error){throw RpcException.badRequest("Invalid graph page.");}
 			});
 			if(!mode.equals("inline")&&!mode.equals("start"))throw RpcException.badRequest("Invalid graph mode.");
@@ -79,8 +80,8 @@ final class RecipeHandlers {
 			long e=epoch(ctx);var graph=onServer(ctx,service,index->{var g=index.current(e);if(g==null)throw new RpcException(index.epoch()!=e?"stale_epoch":"index_not_ready","Obtain a current ready epoch.");return g;});
 			var result=graph.query(target,depth,limit,()->Thread.currentThread().isInterrupted());
 			var materials=MaterialPlanner.plan(graph,target,amount,routeChoices,ingredientChoices);
-			onServer(ctx,service,index->{if(index.current(e)!=graph)throw new RpcException("stale_epoch","Recipes changed during query.");return true;});
-			var o=new JsonObject();o.addProperty("epoch",Long.toString(e));var body=JSON.toJsonTree(result).getAsJsonObject();body.addProperty("epoch",Long.toString(e));o.add("graph",body);o.add("materials",JSON.toJsonTree(materials));return o;
+			var o=new JsonObject();o.addProperty("epoch",Long.toString(e));var body=JSON.toJsonTree(result).getAsJsonObject();body.addProperty("epoch",Long.toString(e));o.add("graph",body);o.add("materials",JSON.toJsonTree(materials));o.add("probability_analysis",JSON.toJsonTree(graph.find(target).stream().limit(32).map(r->dev.mcpfabric.recipes.ProbabilityAnalysis.analyze(r,target,amount)).toList()));
+			o.add("index",onServer(ctx,service,index->{if(index.current(e)!=graph)throw new RpcException("stale_epoch","Recipes changed during query.");return envelope(index);}));return o;
 		});
 	}
 	private static Map<String,String> selections(RpcContext ctx,String key,int limit) throws RpcException {

@@ -27,6 +27,7 @@ public final class RecipeGraphJobs implements AutoCloseable {
 				if(job.cancelled)return;
 				var data=new JsonObject();var body=JSON.toJsonTree(result).getAsJsonObject();body.addProperty("epoch",Long.toString(epoch));data.add("graph",body);
 				data.add("materials",JSON.toJsonTree(MaterialPlanner.plan(graph,target,amount,routes,alternatives)));data.addProperty("compute_nanos",System.nanoTime()-start);
+				data.add("probability_analysis",JSON.toJsonTree(graph.find(target).stream().limit(32).map(r->ProbabilityAnalysis.analyze(r,target,amount)).toList()));
 				if(data.toString().getBytes(StandardCharsets.UTF_8).length>RESERVATION){job.state="result_budget_exceeded";return;}
 				if(!job.cancelled){job.data=data;job.state="complete";}
 			}catch(RuntimeException error){if(!job.cancelled)job.state="error";}
@@ -46,7 +47,7 @@ public final class RecipeGraphJobs implements AutoCloseable {
 		response.add("routes",page);response.addProperty("offset",offset);response.addProperty("total",all.size());
 		if(offset+limit<all.size())response.addProperty("nextOffset",offset+limit);
 		response.add("missing",graph.get("missing").deepCopy());response.add("cycles",graph.get("cycles").deepCopy());response.add("truncated",graph.get("truncated"));
-		response.add("materials",data.get("materials").deepCopy());response.add("compute_nanos",data.get("compute_nanos"));return response;
+		response.add("probability_analysis",data.get("probability_analysis").deepCopy());response.add("materials",data.get("materials").deepCopy());response.add("compute_nanos",data.get("compute_nanos"));return response;
 	}
 	public boolean cancel(String owner,String id){boolean result=jobs.cancel(owner,id);worker.purge();return result;}
 	public void expire(long now){jobs.expire(now);worker.purge();}

@@ -14,10 +14,15 @@ public final class MaterialPlanner {
 		while(!pending.isEmpty()) {
 			String resource=pending.removeFirst();if(!visited.add(resource))continue;
 			if(visited.size()>256){unresolved.put(resource,"node_budget");break;}
-			var candidates=graph.find(resource);if(candidates.isEmpty())continue;
+			var candidates=graph.find(resource);
+			if(candidates.isEmpty()) {
+				if(resource.equals(target))unresolved.put(resource,"target_producer_unresolved");
+				continue;
+			}
 			String wanted=routes.get(resource);
 			var chosen=wanted==null?(candidates.size()==1?candidates.getFirst():null):candidates.stream().filter(r->r.id().equals(wanted)).findFirst().orElse(null);
 			if(chosen==null){unresolved.put(resource,"route_selection_required");continue;}
+			if (!chosen.hasCompleteDeclaredInputs()) {unresolved.put(resource,"incomplete_declared_inputs");continue;}
 			var outputs=chosen.outputs().stream().filter(o->o.resource().equals(resource)).toList();
 			if(outputs.size()!=1||outputs.getFirst().probability()==null||outputs.getFirst().probability()!=1.0){unresolved.put(resource,"uncertain_output_requires_probability_model");continue;}
 			var inputs=new ArrayList<ProcessRecipe.Input>();int n=0;

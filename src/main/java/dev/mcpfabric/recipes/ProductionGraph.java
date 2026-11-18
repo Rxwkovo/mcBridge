@@ -5,20 +5,27 @@ import java.util.*;
 /** Bounded hypergraph retaining route and ingredient alternatives. Contains no live game objects. */
 public final class ProductionGraph {
 	private final Map<String, List<ProcessRecipe>> producers;
+	private final Map<String, ProcessRecipe> byId;
 	private final long epoch;
 	public ProductionGraph(long epoch, Collection<ProcessRecipe> recipes) {
 		if (recipes.size() > 32768) throw new IllegalArgumentException("recipe limit");
 		this.epoch = epoch;
 		var index = new TreeMap<String, List<ProcessRecipe>>();
-		for (var r : recipes) for (var o : r.outputs()) {
-			if (o.probability()!=null && o.probability()==0) continue;
-			var routes = index.computeIfAbsent(o.resource(), k -> new ArrayList<>());
-			if (!routes.contains(r)) routes.add(r);
+		var recipesById = new HashMap<String, ProcessRecipe>();
+		for (var recipe : recipes) {
+			recipesById.put(recipe.id(), recipe);
+			var seenOutputs = new HashSet<String>();
+			for (var output : recipe.outputs()) {
+				if (output.probability()!=null && output.probability()==0) continue;
+				if (seenOutputs.add(output.resource())) index.computeIfAbsent(output.resource(), k -> new ArrayList<>()).add(recipe);
+			}
 		}
 		index.replaceAll((key, list) -> list.stream().sorted(Comparator.comparing(ProcessRecipe::id)).toList());
 		producers = Map.copyOf(index);
+		byId = Map.copyOf(recipesById);
 	}
 	public List<ProcessRecipe> find(String resource) { return producers.getOrDefault(resource, List.of()); }
+	public Optional<ProcessRecipe> recipe(String id) { return Optional.ofNullable(byId.get(id)); }
 	public record Edge(String resource, String recipe, List<ProcessRecipe.Input> inputs) {}
 	public record Graph(long epoch, List<Edge> routes, Set<String> missing, Set<String> cycles,
 			boolean truncated, String materialStatus) {}
