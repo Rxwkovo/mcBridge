@@ -1,0 +1,1710 @@
+{
+  "schema": "mechagent:factory_plan/v0",
+  "epoch": "1006211871469770515",
+  "target": {
+    "resource": "item:create:brass_ingot",
+    "quantity": 100,
+    "per": "minute",
+    "seconds": 60
+  },
+  "indexStatus": "ready",
+  "status": "partial",
+  "dependencyGraph": {
+    "epoch": "1006211871469770515",
+    "routes": [
+      {
+        "resource": "item:create:brass_ingot",
+        "recipe": "create:crafting/materials/brass_ingot_from_compacting",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:create:brass_nugget"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": [
+              "c:nuggets/brass"
+            ]
+          },
+          {
+            "alternatives": [
+              "item:create:brass_nugget"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": [
+              "c:nuggets/brass"
+            ]
+          },
+          {
+            "alternatives": [
+              "item:create:brass_nugget"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": [
+              "c:nuggets/brass"
+            ]
+          },
+          {
+            "alternatives": [
+              "item:create:brass_nugget"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": [
+              "c:nuggets/brass"
+            ]
+          },
+          {
+            "alternatives": [
+              "item:create:brass_nugget"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": [
+              "c:nuggets/brass"
+            ]
+          },
+          {
+            "alternatives": [
+              "item:create:brass_nugget"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": [
+              "c:nuggets/brass"
+            ]
+          },
+          {
+            "alternatives": [
+              "item:create:brass_nugget"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": [
+              "c:nuggets/brass"
+            ]
+          },
+          {
+            "alternatives": [
+              "item:create:brass_nugget"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": [
+              "c:nuggets/brass"
+            ]
+          },
+          {
+            "alternatives": [
+              "item:create:brass_nugget"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": [
+              "c:nuggets/brass"
+            ]
+          }
+        ]
+      },
+      {
+        "resource": "item:create:brass_ingot",
+        "recipe": "create:crafting/materials/brass_ingot_from_decompacting",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:create:brass_block"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": [
+              "c:storage_blocks/brass"
+            ]
+          }
+        ]
+      },
+      {
+        "resource": "item:create:brass_ingot",
+        "recipe": "create:mixing/brass_ingot",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:minecraft:copper_ingot"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": [
+              "c:ingots/copper"
+            ]
+          },
+          {
+            "alternatives": [
+              "item:create:zinc_ingot"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": [
+              "c:ingots/zinc"
+            ]
+          }
+        ]
+      },
+      {
+        "resource": "item:create:brass_nugget",
+        "recipe": "create:crafting/materials/brass_nugget_from_decompacting",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:create:brass_ingot"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": [
+              "c:ingots/brass"
+            ]
+          }
+        ]
+      },
+      {
+        "resource": "item:create:brass_block",
+        "recipe": "create:crafting/materials/brass_block_from_compacting",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:create:brass_ingot"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": [
+              "c:ingots/brass"
+            ]
+          },
+          {
+            "alternatives": [
+              "item:create:brass_ingot"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": [
+              "c:ingots/brass"
+            ]
+          },
+          {
+            "alternatives": [
+              "item:create:brass_ingot"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": [
+              "c:ingots/brass"
+            ]
+          },
+          {
+            "alternatives": [
+              "item:create:brass_ingot"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": [
+              "c:ingots/brass"
+            ]
+          },
+          {
+            "alternatives": [
+              "item:create:brass_ingot"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": [
+              "c:ingots/brass"
+            ]
+          },
+          {
+            "alternatives": [
+              "item:create:brass_ingot"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": [
+              "c:ingots/brass"
+            ]
+          },
+          {
+            "alternatives": [
+              "item:create:brass_ingot"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": [
+              "c:ingots/brass"
+            ]
+          },
+          {
+            "alternatives": [
+              "item:create:brass_ingot"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": [
+              "c:ingots/brass"
+            ]
+          },
+          {
+            "alternatives": [
+              "item:create:brass_ingot"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": [
+              "c:ingots/brass"
+            ]
+          }
+        ]
+      },
+      {
+        "resource": "item:minecraft:copper_ingot",
+        "recipe": "create:blasting/copper_ingot_from_crushed",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:create:crushed_raw_copper"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:minecraft:copper_ingot",
+        "recipe": "create:crafting/materials/copper_ingot",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:create:copper_nugget"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": [
+              "c:nuggets/copper"
+            ]
+          },
+          {
+            "alternatives": [
+              "item:create:copper_nugget"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": [
+              "c:nuggets/copper"
+            ]
+          },
+          {
+            "alternatives": [
+              "item:create:copper_nugget"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": [
+              "c:nuggets/copper"
+            ]
+          },
+          {
+            "alternatives": [
+              "item:create:copper_nugget"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": [
+              "c:nuggets/copper"
+            ]
+          },
+          {
+            "alternatives": [
+              "item:create:copper_nugget"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": [
+              "c:nuggets/copper"
+            ]
+          },
+          {
+            "alternatives": [
+              "item:create:copper_nugget"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": [
+              "c:nuggets/copper"
+            ]
+          },
+          {
+            "alternatives": [
+              "item:create:copper_nugget"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": [
+              "c:nuggets/copper"
+            ]
+          },
+          {
+            "alternatives": [
+              "item:create:copper_nugget"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": [
+              "c:nuggets/copper"
+            ]
+          },
+          {
+            "alternatives": [
+              "item:create:copper_nugget"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": [
+              "c:nuggets/copper"
+            ]
+          }
+        ]
+      },
+      {
+        "resource": "item:minecraft:copper_ingot",
+        "recipe": "create:smelting/copper_ingot_from_crushed",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:create:crushed_raw_copper"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:minecraft:copper_ingot",
+        "recipe": "minecraft:copper_ingot",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:minecraft:copper_block"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:minecraft:copper_ingot",
+        "recipe": "minecraft:copper_ingot_from_blasting_copper_ore",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:minecraft:copper_ore"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:minecraft:copper_ingot",
+        "recipe": "minecraft:copper_ingot_from_blasting_deepslate_copper_ore",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:minecraft:deepslate_copper_ore"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:minecraft:copper_ingot",
+        "recipe": "minecraft:copper_ingot_from_blasting_raw_copper",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:minecraft:raw_copper"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:minecraft:copper_ingot",
+        "recipe": "minecraft:copper_ingot_from_smelting_copper_ore",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:minecraft:copper_ore"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:minecraft:copper_ingot",
+        "recipe": "minecraft:copper_ingot_from_smelting_deepslate_copper_ore",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:minecraft:deepslate_copper_ore"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:minecraft:copper_ingot",
+        "recipe": "minecraft:copper_ingot_from_smelting_raw_copper",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:minecraft:raw_copper"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:minecraft:copper_ingot",
+        "recipe": "minecraft:copper_ingot_from_waxed_copper_block",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:minecraft:waxed_copper_block"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:create:zinc_ingot",
+        "recipe": "create:blasting/zinc_ingot_from_crushed",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:create:crushed_raw_zinc"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:create:zinc_ingot",
+        "recipe": "create:blasting/zinc_ingot_from_ore",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:create:deepslate_zinc_ore",
+              "item:create:zinc_ore"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": [
+              "c:ores/zinc"
+            ]
+          }
+        ]
+      },
+      {
+        "resource": "item:create:zinc_ingot",
+        "recipe": "create:blasting/zinc_ingot_from_raw_ore",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:create:raw_zinc"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": [
+              "c:raw_materials/zinc"
+            ]
+          }
+        ]
+      },
+      {
+        "resource": "item:create:zinc_ingot",
+        "recipe": "create:crafting/materials/zinc_ingot_from_compacting",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:create:zinc_nugget"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": [
+              "c:nuggets/zinc"
+            ]
+          },
+          {
+            "alternatives": [
+              "item:create:zinc_nugget"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": [
+              "c:nuggets/zinc"
+            ]
+          },
+          {
+            "alternatives": [
+              "item:create:zinc_nugget"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": [
+              "c:nuggets/zinc"
+            ]
+          },
+          {
+            "alternatives": [
+              "item:create:zinc_nugget"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": [
+              "c:nuggets/zinc"
+            ]
+          },
+          {
+            "alternatives": [
+              "item:create:zinc_nugget"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": [
+              "c:nuggets/zinc"
+            ]
+          },
+          {
+            "alternatives": [
+              "item:create:zinc_nugget"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": [
+              "c:nuggets/zinc"
+            ]
+          },
+          {
+            "alternatives": [
+              "item:create:zinc_nugget"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": [
+              "c:nuggets/zinc"
+            ]
+          },
+          {
+            "alternatives": [
+              "item:create:zinc_nugget"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": [
+              "c:nuggets/zinc"
+            ]
+          },
+          {
+            "alternatives": [
+              "item:create:zinc_nugget"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": [
+              "c:nuggets/zinc"
+            ]
+          }
+        ]
+      },
+      {
+        "resource": "item:create:zinc_ingot",
+        "recipe": "create:crafting/materials/zinc_ingot_from_decompacting",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:create:zinc_block"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": [
+              "c:storage_blocks/zinc"
+            ]
+          }
+        ]
+      },
+      {
+        "resource": "item:create:zinc_ingot",
+        "recipe": "create:smelting/zinc_ingot_from_crushed",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:create:crushed_raw_zinc"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:create:zinc_ingot",
+        "recipe": "create:smelting/zinc_ingot_from_ore",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:create:deepslate_zinc_ore",
+              "item:create:zinc_ore"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": [
+              "c:ores/zinc"
+            ]
+          }
+        ]
+      },
+      {
+        "resource": "item:create:zinc_ingot",
+        "recipe": "create:smelting/zinc_ingot_from_raw_ore",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:create:raw_zinc"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": [
+              "c:raw_materials/zinc"
+            ]
+          }
+        ]
+      },
+      {
+        "resource": "item:create:crushed_raw_copper",
+        "recipe": "create:crushing/copper_ore",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:minecraft:copper_ore"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:create:crushed_raw_copper",
+        "recipe": "create:crushing/deepslate_copper_ore",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:minecraft:deepslate_copper_ore"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:create:crushed_raw_copper",
+        "recipe": "create:crushing/raw_copper",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:minecraft:raw_copper"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": [
+              "c:raw_materials/copper"
+            ]
+          }
+        ]
+      },
+      {
+        "resource": "item:create:crushed_raw_copper",
+        "recipe": "create:crushing/raw_copper_block",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:minecraft:raw_copper_block"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": [
+              "c:storage_blocks/raw_copper"
+            ]
+          }
+        ]
+      },
+      {
+        "resource": "item:create:crushed_raw_copper",
+        "recipe": "create:crushing/veridium",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:create:veridium"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:create:crushed_raw_copper",
+        "recipe": "create:crushing/veridium_recycling",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:bits_n_bobs:veridium_tile_stairs",
+              "item:bits_n_bobs:veridium_tile_wall",
+              "item:bits_n_bobs:veridium_tiles",
+              "item:create:cut_veridium",
+              "item:create:cut_veridium_brick_stairs",
+              "item:create:cut_veridium_brick_wall",
+              "item:create:cut_veridium_bricks",
+              "item:create:cut_veridium_stairs",
+              "item:create:cut_veridium_wall",
+              "item:create:layered_veridium",
+              "item:create:polished_cut_veridium",
+              "item:create:polished_cut_veridium_stairs",
+              "item:create:polished_cut_veridium_wall",
+              "item:create:small_veridium_brick_stairs",
+              "item:create:small_veridium_brick_wall",
+              "item:create:small_veridium_bricks",
+              "item:create:veridium",
+              "item:create:veridium_pillar"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": [
+              "create:stone_types/veridium"
+            ]
+          }
+        ]
+      },
+      {
+        "resource": "item:create:crushed_raw_copper",
+        "recipe": "create_compressed:crushed_raw_copper",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:create_compressed:crushed_copper_pile"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:create:copper_nugget",
+        "recipe": "create:crafting/materials/copper_nugget",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:minecraft:copper_ingot"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": [
+              "c:ingots/copper"
+            ]
+          }
+        ]
+      },
+      {
+        "resource": "item:create:copper_nugget",
+        "recipe": "create:crushing/tuff",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:minecraft:tuff"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:create:copper_nugget",
+        "recipe": "create:crushing/tuff_recycling",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:bits_n_bobs:tuff_tile_stairs",
+              "item:bits_n_bobs:tuff_tile_wall",
+              "item:bits_n_bobs:tuff_tiles",
+              "item:create:cut_tuff",
+              "item:create:cut_tuff_brick_stairs",
+              "item:create:cut_tuff_brick_wall",
+              "item:create:cut_tuff_bricks",
+              "item:create:cut_tuff_stairs",
+              "item:create:cut_tuff_wall",
+              "item:create:layered_tuff",
+              "item:create:polished_cut_tuff",
+              "item:create:polished_cut_tuff_stairs",
+              "item:create:polished_cut_tuff_wall",
+              "item:create:small_tuff_brick_stairs",
+              "item:create:small_tuff_brick_wall",
+              "item:create:small_tuff_bricks",
+              "item:create:tuff_pillar",
+              "item:minecraft:tuff"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": [
+              "create:stone_types/tuff"
+            ]
+          }
+        ]
+      },
+      {
+        "resource": "item:create:copper_nugget",
+        "recipe": "create:crushing/veridium",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:create:veridium"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:create:copper_nugget",
+        "recipe": "create:crushing/veridium_recycling",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:bits_n_bobs:veridium_tile_stairs",
+              "item:bits_n_bobs:veridium_tile_wall",
+              "item:bits_n_bobs:veridium_tiles",
+              "item:create:cut_veridium",
+              "item:create:cut_veridium_brick_stairs",
+              "item:create:cut_veridium_brick_wall",
+              "item:create:cut_veridium_bricks",
+              "item:create:cut_veridium_stairs",
+              "item:create:cut_veridium_wall",
+              "item:create:layered_veridium",
+              "item:create:polished_cut_veridium",
+              "item:create:polished_cut_veridium_stairs",
+              "item:create:polished_cut_veridium_wall",
+              "item:create:small_veridium_brick_stairs",
+              "item:create:small_veridium_brick_wall",
+              "item:create:small_veridium_bricks",
+              "item:create:veridium",
+              "item:create:veridium_pillar"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": [
+              "create:stone_types/veridium"
+            ]
+          }
+        ]
+      },
+      {
+        "resource": "item:create:copper_nugget",
+        "recipe": "create:splashing/crushed_raw_copper",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:create:crushed_raw_copper"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:minecraft:copper_block",
+        "recipe": "create:deploying/copper_block_from_deoxidising",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:minecraft:exposed_copper"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          },
+          {
+            "alternatives": [
+              "item:advancednetherite:netherite_diamond_axe",
+              "item:advancednetherite:netherite_emerald_axe",
+              "item:advancednetherite:netherite_gold_axe",
+              "item:advancednetherite:netherite_iron_axe",
+              "item:cataclysm:black_steel_axe",
+              "item:cataclysm:meat_shredder",
+              "item:cataclysm:soul_render",
+              "item:l2complements:eternium_axe",
+              "item:l2complements:poseidite_axe",
+              "item:l2complements:sculkium_axe",
+              "item:l2complements:shulkerate_axe",
+              "item:l2complements:totemic_gold_axe",
+              "item:minecraft:diamond_axe",
+              "item:minecraft:golden_axe",
+              "item:minecraft:iron_axe",
+              "item:minecraft:netherite_axe",
+              "item:minecraft:stone_axe",
+              "item:minecraft:wooden_axe"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": [
+              "minecraft:axes"
+            ]
+          }
+        ]
+      },
+      {
+        "resource": "item:minecraft:copper_block",
+        "recipe": "create:deploying/copper_block_from_removing_wax",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:minecraft:waxed_copper_block"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          },
+          {
+            "alternatives": [
+              "item:advancednetherite:netherite_diamond_axe",
+              "item:advancednetherite:netherite_emerald_axe",
+              "item:advancednetherite:netherite_gold_axe",
+              "item:advancednetherite:netherite_iron_axe",
+              "item:cataclysm:black_steel_axe",
+              "item:cataclysm:meat_shredder",
+              "item:cataclysm:soul_render",
+              "item:l2complements:eternium_axe",
+              "item:l2complements:poseidite_axe",
+              "item:l2complements:sculkium_axe",
+              "item:l2complements:shulkerate_axe",
+              "item:l2complements:totemic_gold_axe",
+              "item:minecraft:diamond_axe",
+              "item:minecraft:golden_axe",
+              "item:minecraft:iron_axe",
+              "item:minecraft:netherite_axe",
+              "item:minecraft:stone_axe",
+              "item:minecraft:wooden_axe"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": [
+              "minecraft:axes"
+            ]
+          }
+        ]
+      },
+      {
+        "resource": "item:minecraft:copper_block",
+        "recipe": "create_dragons_plus:sandpaper_polishing/minecraft/exposed_copper",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:minecraft:exposed_copper"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      }
+    ],
+    "missing": [],
+    "cycles": [
+      "item:create:brass_block",
+      "item:create:brass_ingot",
+      "item:create:brass_nugget",
+      "item:create:copper_nugget",
+      "item:minecraft:copper_ingot"
+    ],
+    "truncated": true,
+    "materialStatus": "route_selection_required_no_global_bill_of_materials",
+    "stronglyConnected": [
+      [
+        "item:create:brass_block",
+        "item:create:brass_ingot",
+        "item:create:brass_nugget"
+      ],
+      [
+        "item:create:copper_nugget",
+        "item:minecraft:copper_ingot"
+      ]
+    ],
+    "frontier": [
+      {
+        "resource": "item:minecraft:copper_block",
+        "depth": 2,
+        "producerOffset": 3,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:minecraft:copper_ore",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:minecraft:deepslate_copper_ore",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:minecraft:raw_copper",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:minecraft:waxed_copper_block",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:create:crushed_raw_zinc",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:create:deepslate_zinc_ore",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:create:zinc_ore",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:create:raw_zinc",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:create:zinc_nugget",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:create:zinc_block",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:minecraft:raw_copper_block",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:create:veridium",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:bits_n_bobs:veridium_tile_stairs",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:bits_n_bobs:veridium_tile_wall",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:bits_n_bobs:veridium_tiles",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:create:cut_veridium",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:create:cut_veridium_brick_stairs",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:create:cut_veridium_brick_wall",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:create:cut_veridium_bricks",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:create:cut_veridium_stairs",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:create:cut_veridium_wall",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:create:layered_veridium",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:create:polished_cut_veridium",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:create:polished_cut_veridium_stairs",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:create:polished_cut_veridium_wall",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:create:small_veridium_brick_stairs",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:create:small_veridium_brick_wall",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:create:small_veridium_bricks",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:create:veridium_pillar",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:create_compressed:crushed_copper_pile",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:minecraft:tuff",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:bits_n_bobs:tuff_tile_stairs",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:bits_n_bobs:tuff_tile_wall",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:bits_n_bobs:tuff_tiles",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:create:cut_tuff",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:create:cut_tuff_brick_stairs",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:create:cut_tuff_brick_wall",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:create:cut_tuff_bricks",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:create:cut_tuff_stairs",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:create:cut_tuff_wall",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:create:layered_tuff",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:create:polished_cut_tuff",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:create:polished_cut_tuff_stairs",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:create:polished_cut_tuff_wall",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:create:small_tuff_brick_stairs",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:create:small_tuff_brick_wall",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:create:small_tuff_bricks",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:create:tuff_pillar",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:minecraft:exposed_copper",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:advancednetherite:netherite_diamond_axe",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:advancednetherite:netherite_emerald_axe",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:advancednetherite:netherite_gold_axe",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:advancednetherite:netherite_iron_axe",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:cataclysm:black_steel_axe",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:cataclysm:meat_shredder",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:cataclysm:soul_render",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:l2complements:eternium_axe",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:l2complements:poseidite_axe",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:l2complements:sculkium_axe",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:l2complements:shulkerate_axe",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:l2complements:totemic_gold_axe",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:minecraft:diamond_axe",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:minecraft:golden_axe",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:minecraft:iron_axe",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:minecraft:netherite_axe",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:minecraft:stone_axe",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:minecraft:wooden_axe",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      }
+    ],
+    "omittedFrontier": 0,
+    "traversalStatus": "partial"
+  },
+  "candidates": [
+    {
+      "producer": "create:mixing/brass_ingot",
+      "status": "candidate_requires_validation",
+      "stages": [
+        {
+          "recipe": "create:mixing/brass_ingot",
+          "decoder": "create-6.0.10",
+          "metadataStatus": "partial",
+          "process": [
+            {
+              "recipeId": "create:mixing/brass_ingot",
+              "requirement": {
+                "recipeType": "create:mixing",
+                "alternatives": [
+                  {
+                    "category": "mechanical_mixer",
+                    "block": "create:mechanical_mixer",
+                    "blockEntity": "create:mechanical_mixer",
+                    "structure": "native basin block entity two blocks below the machine; heat source one block below the basin",
+                    "power": "nonzero actual RPM and Create's configured minimum speed; MEDIUM speed category",
+                    "logistics": "ingredient and fluid matching in basin; filter and output acceptance depend on live configuration",
+                    "runtime": "BASIN",
+                    "contract": "MechanicalMixerBlockEntity; BasinRecipe; HeatCondition"
+                  }
+                ],
+                "scope": "native_create_category"
+              },
+              "heat": "HEATED",
+              "unknownFields": [
+                "machine_speed_and_runtime_conditions",
+                "item_components",
+                "remaining_items"
+              ]
+            }
+          ],
+          "inputs": [
+            {
+              "alternatives": [
+                "item:minecraft:copper_ingot"
+              ],
+              "amount": 1,
+              "role": "ingredient",
+              "tags": [
+                "c:ingots/copper"
+              ]
+            },
+            {
+              "alternatives": [
+                "item:create:zinc_ingot"
+              ],
+              "amount": 1,
+              "role": "ingredient",
+              "tags": [
+                "c:ingots/zinc"
+              ]
+            }
+          ],
+          "outputs": [
+            {
+              "resource": "item:create:brass_ingot",
+              "amount": 2,
+              "probability": 1
+            }
+          ],
+          "conditions": {
+            "processing_category": "create:mixing",
+            "machine_category": "mechanical_mixer_with_basin",
+            "machine_recipe_contract": "create_6.0.10_native",
+            "heat": "HEATED",
+            "output_probability_model": "independent_per_item_bernoulli",
+            "duration": "0",
+            "duration_unit": "recipe_processing_units_not_wall_time"
+          },
+          "orderedRecipeSteps": [],
+          "unknownFields": [
+            "machine_speed_and_runtime_conditions",
+            "item_components",
+            "remaining_items"
+          ],
+          "capacityParameters": [
+            "effective_cycle_seconds",
+            "availability",
+            "sustainable_logistics_rate"
+          ],
+          "intervalBatches": 50
+        }
+      ],
+      "bom": {
+        "status": "metadata_plan",
+        "rawInputs": {
+          "item:create:zinc_ingot": 50,
+          "item:minecraft:copper_ingot": 50
+        },
+        "batches": {
+          "item:create:brass_ingot": 50
+        },
+        "surplus": {
+          "item:create:brass_ingot": 0
+        },
+        "unresolved": {},
+        "accounting": "Conditional on decoded metadata. Shared deterministic outputs of the same selected recipe share its batches. Unselected co-products are reported without consumption credit. Remainders and tool wear require separate semantics.",
+        "guaranteedCoproducts": {},
+        "externalAcquisition": [
+          "item:create:zinc_ingot",
+          "item:minecraft:copper_ingot"
+        ],
+        "recipeBatches": {
+          "create:mixing/brass_ingot": 50
+        }
+      },
+      "immediateInputBill": {
+        "item:create:zinc_ingot": 50,
+        "item:minecraft:copper_ingot": 50
+      },
+      "unallocatedInitialMaterials": {},
+      "externalNetRequirement": {
+        "item:create:zinc_ingot": 50,
+        "item:minecraft:copper_ingot": 50
+      },
+      "cyclicFeedPerBatch": {},
+      "cyclicOpeningShortfall": {},
+      "probability": {
+        "recipe": "create:mixing/brass_ingot",
+        "status": "conditional_expectation",
+        "model": "independent_per_item_bernoulli",
+        "expectedYieldPerAttempt": 2,
+        "minimumPossibleAttempts": 50,
+        "expectedAttemptsToReachTarget": 50,
+        "expectedConsumables": {
+          "item:create:zinc_ingot": 50,
+          "item:minecraft:copper_ingot": 50
+        },
+        "unresolved": [],
+        "assumptions": "Independent attempts under declared recipe metadata; runtime completion, tools/remainders and recycling are not modeled. No finite guaranteed attempt count for probability below one."
+      },
+      "logistics": [
+        {
+          "from": "buffer:item:minecraft:copper_ingot",
+          "to": "create:mixing/brass_ingot",
+          "resourceChoices": [
+            "item:minecraft:copper_ingot"
+          ],
+          "quantity": 1,
+          "quantityBasis": "ingredient",
+          "direction": "toward_workstation",
+          "evidence": "candidate_requires_admission_filter_and_rate"
+        },
+        {
+          "from": "buffer:item:create:zinc_ingot",
+          "to": "create:mixing/brass_ingot",
+          "resourceChoices": [
+            "item:create:zinc_ingot"
+          ],
+          "quantity": 1,
+          "quantityBasis": "ingredient",
+          "direction": "toward_workstation",
+          "evidence": "candidate_requires_admission_filter_and_rate"
+        },
+        {
+          "from": "create:mixing/brass_ingot",
+          "to": "buffer:item:create:brass_ingot",
+          "resourceChoices": [
+            "item:create:brass_ingot"
+          ],
+          "quantity": 2,
+          "quantityBasis": "declared_output_per_attempt",
+          "direction": "away_from_workstation",
+          "evidence": "candidate_requires_actual_receipt"
+        }
+      ],
+      "checks": [
+        {
+          "id": "reversible_cycle",
+          "state": "requires_seed_or_external_feed",
+          "evidence": "Potential SCC in active alternatives. This route requires an explicit breaking edge, opening inventory or external acquisition."
+        },
+        {
+          "id": "recipe_metadata",
+          "state": "partial",
+          "evidence": "create-6.0.10"
+        },
+        {
+          "id": "machine_capacity",
+          "state": "unknown",
+          "evidence": "Measure effective cycle, parallel utilization and delivered throughput at the specified conditions."
+        },
+        {
+          "id": "power_and_heat",
+          "state": "unknown",
+          "evidence": "Verify native RPM, SU headroom, heating and stability at each explicitly bound machine."
+        },
+        {
+          "id": "output_logistics",
+          "state": "unknown",
+          "evidence": "Observe ordered transfer legs, receiving capacity and buffer balance; verify identity separately."
+        },
+        {
+          "id": "requested_su_budget",
+          "state": "unknown",
+          "evidence": "Compare the supplied SU budget with measured demand at the tested RPM. Recipe metadata does not establish demand."
+        },
+        {
+          "id": "candidate_area",
+          "state": "unknown",
+          "evidence": "Verify clearances, chunks and dynamical structure at explicit positions."
+        }
+      ]
+    }
+  ],
+  "totalProducers": 3,
+  "powerBudgetSu": 1024,
+  "candidateArea": {
+    "dimension": "minecraft:overworld",
+    "minimum": {
+      "x": 48,
+      "y": 93,
+      "z": 0
+    },
+    "maximum": {
+      "x": 60,
+      "y": 102,
+      "z": 6
+    }
+  },
+  "capacityFormula": "ceil(required_batches_per_interval * verified_effective_cycle_seconds / interval_seconds); use measured sustainable rate for shared machines and logistics",
+  "scope": "read_only_metadata_and_audited_rules; verification uses explicit world positions through evaluate_production_route and trace_material_provenance"
+}

@@ -363,6 +363,7 @@ export async function checkProvenance({config, token, epoch, noCreate, results, 
 			records.push({label:'live_revocation_cleanup',lease:revokedHandle.length,plan:gone.status});
 		}
 		const beforeReload = await create(positions);
+		const oldPlan = closure ? await call('create_factory_plan',{mode:'start',epoch,target:'item:create:brass_ingot',depth:0}) : null;
 		commands('reload');
 		let changed;
 		for (let i=0; i<100; i++) {
@@ -374,7 +375,14 @@ export async function checkProvenance({config, token, epoch, noCreate, results, 
 		assert.ok((await trace('read',{handle:beforeReload},true,client,true)).isError);
 		const stale = await call('trace_material_provenance',{mode:'read',handle:beforeReload,epoch:changed.epoch});
 		assert.equal(stale.status,'unavailable_or_expired');
-		records.push({label:'reload',previousEpoch:epoch,currentEpoch:changed.epoch,status:stale.status});
+		let planAfterReload;
+		if(oldPlan) {
+			const planRequest={mode:'read',planId:oldPlan.planId};
+			assert.ok((await call('create_factory_plan',{...planRequest,epoch},true,client,true)).isError);
+			planAfterReload=(await call('create_factory_plan',{...planRequest,epoch:changed.epoch})).status;
+			assert.equal(planAfterReload,'unavailable_or_expired');
+		}
+		records.push({label:'reload',previousEpoch:epoch,currentEpoch:changed.epoch,status:stale.status,planAfterReload});
 	} finally {
 		await client.close();
 		await writeFile(path.join(results,'provenance-mcp.json'),JSON.stringify(records,null,2));
