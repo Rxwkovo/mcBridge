@@ -18,16 +18,18 @@ const benchmark=process.argv.includes('--benchmark');
 const large=process.argv.includes('--large');
 const feasibility=process.argv.includes('--feasibility');
 const execution=process.argv.includes('--execution');
-const closure=process.argv.includes('--closure');
+const brassThroughput=process.argv.includes('--brass-throughput');
+const closure=brassThroughput||process.argv.includes('--closure');
 const soak=closure&&process.argv.includes('--soak')&&!noCreate;
 const planner=closure||process.argv.includes('--planner');
 const provenance=closure||process.argv.includes('--provenance');
 if(noCreate&&fullpack)throw Error('Separate no-Create and fullpack scenarios');
-const repo=process.cwd(), root=path.join(repo,planner?(noCreate?'integration-test/v11f-nocreate':closure?'integration-test/v11f-dedicated':'integration-test/v11f-planner'):provenance?(noCreate?'integration-test/v11e-nocreate':'integration-test/v11e-dedicated'):execution?(noCreate?'integration-test/v11d-nocreate':'integration-test/v11d-dedicated'):feasibility?(noCreate?'integration-test/v11c-nocreate':'integration-test/v11c-dedicated'):noCreate?'integration-test/v11b-nocreate':fullpack?'integration-test/v11b-fullpack':kubejs?'integration-test/v11b-kubejs':'integration-test/v11b-recipes'), server=path.join(root,'server');
-await fs.mkdir(path.join(server,'mods'),{recursive:true});await fs.mkdir(path.join(server,'config'),{recursive:true});
+if(brassThroughput && process.argv.length !== 3) throw Error('Run --brass-throughput as a standalone scenario');
 const runId=new Date().toISOString().replace(/\D/g,'').slice(0,14)+'-'+randomBytes(3).toString('hex');
+const repo=process.cwd(), root=path.join(repo,brassThroughput?'integration-test/v11f-throughput':planner?(noCreate?'integration-test/v11f-nocreate':closure?'integration-test/v11f-dedicated':'integration-test/v11f-planner'):provenance?(noCreate?'integration-test/v11e-nocreate':'integration-test/v11e-dedicated'):execution?(noCreate?'integration-test/v11d-nocreate':'integration-test/v11d-dedicated'):feasibility?(noCreate?'integration-test/v11c-nocreate':'integration-test/v11c-dedicated'):noCreate?'integration-test/v11b-nocreate':fullpack?'integration-test/v11b-fullpack':kubejs?'integration-test/v11b-kubejs':'integration-test/v11b-recipes'), server=path.join(root,brassThroughput?'server-'+runId:'server');
+await fs.mkdir(path.join(server,'mods'),{recursive:true});await fs.mkdir(path.join(server,'config'),{recursive:true});
 const results=path.join(root,'runs',runId);await fs.mkdir(results,{recursive:true});
-const token=randomBytes(32).toString('hex'), port=planner?(noCreate?25690:closure?25689:25691):provenance?(noCreate?25684:25683):execution?(noCreate?25682:25681):feasibility?(noCreate?25678:25677):kubejs?25672:25671, gamePort=port-100, level='recipe-test-'+runId;
+const token=randomBytes(32).toString('hex'), port=brassThroughput?25692:planner?(noCreate?25690:closure?25689:25691):provenance?(noCreate?25684:25683):execution?(noCreate?25682:25681):feasibility?(noCreate?25678:25677):kubejs?25672:25671, gamePort=port-100, level='recipe-test-'+runId;
 for(const candidate of [gamePort,port])await new Promise((resolve,reject)=>{const socket=net.createServer();socket.once('error',reject);socket.listen(candidate,'127.0.0.1',()=>socket.close(resolve));});
 const original=path.join(repo,'integration-test/v11a-hardening/server');
 try{await fs.lstat(path.join(server,'libraries'));}catch{await fs.symlink(path.join(original,'libraries'),path.join(server,'libraries'),'junction');}
@@ -75,6 +77,10 @@ if(execution&&!noCreate) {
  await fs.writeFile(path.join(recipes,'damaged_tool.json'),JSON.stringify({type:'create:mixing',
   ingredients:[{type:'neoforge:components',items:'minecraft:iron_pickaxe',components:{'minecraft:damage':7},strict:false}],
   results:[{id:'minecraft:diamond',count:1}]}));
+}
+if(brassThroughput) {
+ const hash=createHash('sha256').update(await fs.readFile(jar)).digest('hex');
+ assert.equal(hash,'7413a89b836ec8a0925ef6b0851940503aa2aeaa7ba743a2392963de9800c088','Use the original v1.1-F validated JAR');
 }
 if(large) {
  if(noCreate||fullpack||kubejs)throw Error('Use --large with the native Create fixture');
@@ -131,6 +137,10 @@ async function measure(epoch) {
 let failure;
 try{
  const initial=await ready();console.log(JSON.stringify({runId,initial}));
+ if(brassThroughput) {
+  const {checkBrassThroughput}=await import('./verify-brass-throughput.mjs');
+  await checkBrassThroughput({config,token,epoch:initial.epoch,results,child,tickSample});
+ } else {
  if(planner)await checkPlanner({config,token,epoch:initial.epoch,noCreate,results});
  if(provenance)await checkProvenance({config,token,epoch:initial.epoch,noCreate,results,child,tickSample,closure,leaseIntent});
  if(!provenance&&execution)await checkExecution({config,token,epoch:initial.epoch,noCreate,results,child,tickSample});
@@ -223,13 +233,14 @@ try{
  console.log(JSON.stringify({runId,epochChanged:true,originalRoutes:routes.result.total,alteredRoutes:altered.result.total}));
  }
  assert.ok(!log.includes('PROBE_DYNAMIC_CALLBACK_EXECUTED'),'decoder must not execute result callbacks');
+ }
 }catch(error){failure={name:error.name,message:error.message,stack:error.stack};console.error(error.message);}
 finally{
  if(!exited)child.stdin.write('stop\n');
  const timer=setTimeout(()=>child.kill(),30000);const outcome=await done;clearTimeout(timer);
  await fs.writeFile(path.join(results,'server.log'),log);
  await fs.writeFile(path.join(results,'rpc.json'),JSON.stringify(records,null,2));
- await fs.writeFile(path.join(results,'manifest.json'),JSON.stringify({runId,level,kubejs,noCreate,fullpack,large,benchmark,feasibility,execution,provenance,mods,sources,outcome,failure},null,2));
+ await fs.writeFile(path.join(results,'manifest.json'),JSON.stringify({runId,level,brassThroughput,kubejs,noCreate,fullpack,large,benchmark,feasibility,execution,provenance,mods,sources,outcome,failure},null,2));
  console.log(JSON.stringify({results,outcome,failure}));
 }
 if(failure)process.exitCode=1;
