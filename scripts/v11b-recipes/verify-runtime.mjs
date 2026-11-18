@@ -6,17 +6,19 @@ import assert from 'node:assert/strict';
 import net from 'node:net';
 import { Client } from '../../mcp-server/node_modules/@modelcontextprotocol/sdk/dist/esm/client/index.js';
 import { StdioClientTransport } from '../../mcp-server/node_modules/@modelcontextprotocol/sdk/dist/esm/client/stdio.js';
+import { checkDedicated } from './verify-feasibility.mjs';
 const noCreate=process.argv.includes('--no-create');
 const fullpack=process.argv.includes('--fullpack');
 const kubejs=process.argv.includes('--kubejs');
 const benchmark=process.argv.includes('--benchmark');
 const large=process.argv.includes('--large');
+const feasibility=process.argv.includes('--feasibility');
 if(noCreate&&fullpack)throw Error('Separate no-Create and fullpack scenarios');
-const repo=process.cwd(), root=path.join(repo,noCreate?'integration-test/v11b-nocreate':fullpack?'integration-test/v11b-fullpack':kubejs?'integration-test/v11b-kubejs':'integration-test/v11b-recipes'), server=path.join(root,'server');
+const repo=process.cwd(), root=path.join(repo,feasibility?(noCreate?'integration-test/v11c-nocreate':'integration-test/v11c-dedicated'):noCreate?'integration-test/v11b-nocreate':fullpack?'integration-test/v11b-fullpack':kubejs?'integration-test/v11b-kubejs':'integration-test/v11b-recipes'), server=path.join(root,'server');
 await fs.mkdir(path.join(server,'mods'),{recursive:true});await fs.mkdir(path.join(server,'config'),{recursive:true});
 const runId=new Date().toISOString().replace(/\D/g,'').slice(0,14)+'-'+randomBytes(3).toString('hex');
 const results=path.join(root,'runs',runId);await fs.mkdir(results,{recursive:true});
-const token=randomBytes(32).toString('hex'), port=kubejs?25672:25671, gamePort=kubejs?25572:25571, level='recipe-test-'+runId;
+const token=randomBytes(32).toString('hex'), port=feasibility?(noCreate?25678:25677):kubejs?25672:25671, gamePort=port-100, level='recipe-test-'+runId;
 for(const candidate of [gamePort,port])await new Promise((resolve,reject)=>{const socket=net.createServer();socket.once('error',reject);socket.listen(candidate,'127.0.0.1',()=>socket.close(resolve));});
 const original=path.join(repo,'integration-test/v11a-hardening/server');
 try{await fs.lstat(path.join(server,'libraries'));}catch{await fs.symlink(path.join(original,'libraries'),path.join(server,'libraries'),'junction');}
@@ -64,7 +66,7 @@ const config=JSON.parse(await fs.readFile(path.join(original,'config/mcpfabric.c
 Object.assign(config,{host:'127.0.0.1',port,token:randomBytes(32).toString('hex'),readToken:token,requireAuth:true,enableRegistryRead:true,enableWorldWrite:false,enableCommands:false,enablePlayerControl:false});
 await fs.writeFile(path.join(server,'config/mcpfabric.config.json'),JSON.stringify(config));
 const java=path.join(repo,'.gradle-user/jdks/eclipse_adoptium-21-amd64-windows.2/bin/java.exe');
-let log='',exited=false;const child=spawn(java,[fullpack?'-Xmx6G':'-Xmx2G',`-Xlog:gc:file=../runs/${runId}/gc.log:uptime,level,tags`,'-Dmechagent.experimentalRecipeIntelligence=true','-Duser.home='+server,'@libraries/net/neoforged/neoforge/21.1.248/win_args.txt','nogui'],{cwd:server,windowsHide:true,stdio:['pipe','pipe','pipe']});
+let log='',exited=false;const child=spawn(java,[fullpack?'-Xmx6G':'-Xmx2G',`-Xlog:gc:file=../runs/${runId}/gc.log:uptime,level,tags`,'-Dmechagent.experimentalRecipeIntelligence=true',...(feasibility?['-Dmechagent.experimentalProductionFeasibility=true']:[]),'-Duser.home='+server,'@libraries/net/neoforged/neoforge/21.1.248/win_args.txt','nogui'],{cwd:server,windowsHide:true,stdio:['pipe','pipe','pipe']});
 const done=new Promise((resolve,reject)=>{child.once('error',reject);child.once('exit',(code,signal)=>{exited=true;resolve({code,signal});});});
 for(const stream of [child.stdout,child.stderr])stream.on('data',d=>{log+=d;});
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));let records=[];
@@ -106,6 +108,7 @@ async function measure(epoch) {
 let failure;
 try{
  const initial=await ready();console.log(JSON.stringify({runId,initial}));
+ if(feasibility)await checkDedicated({config,token,epoch:initial.epoch,noCreate,results,child,tickSample});
  if(benchmark)await measure(initial.epoch);
  if(large) {
   assert.equal(initial.index_status,'ready');assert.equal(initial.active_recipe_count,initial.decoded);assert.ok(initial.decoded>=17000);
@@ -198,7 +201,7 @@ finally{
  const timer=setTimeout(()=>child.kill(),30000);const outcome=await done;clearTimeout(timer);
  await fs.writeFile(path.join(results,'server.log'),log);
  await fs.writeFile(path.join(results,'rpc.json'),JSON.stringify(records,null,2));
- await fs.writeFile(path.join(results,'manifest.json'),JSON.stringify({runId,level,kubejs,noCreate,fullpack,large,benchmark,mods,sources,outcome,failure},null,2));
+ await fs.writeFile(path.join(results,'manifest.json'),JSON.stringify({runId,level,kubejs,noCreate,fullpack,large,benchmark,feasibility,mods,sources,outcome,failure},null,2));
  console.log(JSON.stringify({results,outcome,failure}));
 }
 if(failure)process.exitCode=1;

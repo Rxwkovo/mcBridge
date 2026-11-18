@@ -2,6 +2,8 @@
 
 Development-only v1.1-B recipe tools (`get_recipe_decoder_capabilities`, `inspect_process_recipe`, `find_production_recipes`, `query_recipe_graph`) require both the Bridge JVM flag `-Dmechagent.experimentalRecipeIntelligence=true` and MCP environment `MECHAGENT_EXPERIMENTAL_RECIPES=true`. They are excluded from the default catalogue and v1.0 release. See the [ongoing recipe acceptance report](docs/research/v1.1b-runtime-recipe-intelligence-report.md) for verified scope and remaining work.
 
+The v1.1-C NeoForge experiment adds `get_machine_semantics_capabilities`, `inspect_machine_semantics` and `evaluate_production_route`. Also set `-Dmechagent.experimentalProductionFeasibility=true` and `MECHAGENT_EXPERIMENTAL_PRODUCTION=true` to use it. World checks require explicit positions and world-read permission. The assessment separates machine requirements, live observations and evidence of ongoing processing.
+
 MechAgent Bridge connects a local MCP client to Minecraft so it can inspect a Create factory, follow production, and make bounded changes in a work area you authorize. The project derives from [MCP Fabric](https://github.com/denfry/mcpfabric). It keeps the original MIT license, copyright and internal `mcpfabric` mod ID for compatibility.
 
 [GitHub Release v1.0.0](https://github.com/Rxwkovo/mcBridge/releases/tag/v1.0.0) · [NeoForge JAR](https://github.com/Rxwkovo/mcBridge/releases/download/v1.0.0/mechagent-bridge-neoforge-1.0.0.jar) · [MCP server ZIP](https://github.com/Rxwkovo/mcBridge/releases/download/v1.0.0/mechagent-bridge-mcp-server-1.0.0.zip) · [SHA-256](https://github.com/Rxwkovo/mcBridge/releases/download/v1.0.0/SHA256SUMS.txt)

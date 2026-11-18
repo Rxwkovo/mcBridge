@@ -17,7 +17,7 @@ import { createRequire } from "node:module";
 import { loadConfig, type ServerConfig } from "./config.js";
 import { BridgeClient, BridgeError, BridgeUnreachableError } from "./bridge.js";
 import { defaultDiscoveryPath, Discovery } from "./discovery.js";
-import { TOOLS, EXPERIMENTAL_RECIPE_TOOLS, type ToolDef } from "./tools.js";
+import { TOOLS, recipeTools, type ToolDef } from "./tools.js";
 import { isLocalRequest } from "./local-request.js";
 import { drawMarks, pngSize } from "./marks.js";
 import { groupOfMethod, READONLY, servesHints } from "./toolsets.js";
@@ -105,7 +105,8 @@ function imageResult(result: unknown): CallToolResult {
 }
 
 function registerTools(server: McpServer, bridge: BridgeClient, supervised: SupervisedSession, groups: Set<string>): void {
-  const catalogue = process.env.MECHAGENT_EXPERIMENTAL_RECIPES === "true" ? [...TOOLS, ...EXPERIMENTAL_RECIPE_TOOLS] : TOOLS;
+  const catalogue = process.env.MECHAGENT_EXPERIMENTAL_RECIPES === "true"
+    ? [...TOOLS, ...recipeTools(process.env.MECHAGENT_EXPERIMENTAL_PRODUCTION === "true")] : TOOLS;
   for (const def of catalogue as ToolDef[]) {
     if (!groups.has(groupOfMethod(def.method)) || !servesHints(groups, def.annotations)) continue;
     const config = {

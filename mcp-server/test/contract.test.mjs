@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 // Runs against the compiled server: npm run build first (npm test does).
 import { AGENT_TOOLS } from "../dist/agent/tools.js";
 import { SCRIPT_TOOLS } from "../dist/script/tools.js";
-import { TOOLS } from "../dist/tools.js";
+import { TOOLS, recipeTools, EXPERIMENTAL_PRODUCTION_TOOLS } from "../dist/tools.js";
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
@@ -39,7 +39,7 @@ function agentMethods() {
 
 test("every tool calls a bridge method the mod registers, and every method is used", () => {
   // Explicitly opt-in RPCs are not part of the default MCP catalogue.
-  const registered = new Set([...registeredMethods()].filter((m) => !m.startsWith("experimental.probe") && !m.startsWith("experimental.recipe")));
+  const registered = new Set([...registeredMethods()].filter((m) => !m.startsWith("experimental.")));
   const agent = agentMethods();
   assert.ok(agent.size > 0, "no bridge.call calls found under mcp-server/src/");
   const used = new Set([...TOOLS.map((tool) => tool.method), ...agent]);
@@ -62,6 +62,23 @@ test("experimental recipe RPCs stay opt-in and preserve the default catalogue", 
   const entry = readFileSync(join(repoRoot, "src", "main", "java", "dev", "mcpfabric", "neoforge", "NeoForgeEntrypoint.java"), "utf8");
   assert.match(entry, /if\s*\(Boolean\.getBoolean\("mechagent\.experimentalRecipeIntelligence"\)\)\s*RecipeHandlers\.register/);
   assert.deepEqual(TOOLS.filter((tool) => experimental.includes(tool.method)), []);
+});
+
+test("experimental production tools require a separate opt-in and use read-only RPCs", () => {
+  const methods = registeredMethods();
+  const entry = readFileSync(join(repoRoot, "src", "main", "java", "dev", "mcpfabric", "neoforge", "NeoForgeEntrypoint.java"), "utf8");
+  const readAccess = readFileSync(join(repoRoot, "src", "main", "java", "dev", "mcpfabric", "bridge", "ReadAccess.java"), "utf8");
+  assert.match(entry, /experimentalRecipeIntelligence"\) && Boolean.getBoolean\("mechagent.experimentalProductionFeasibility"\)\)\s*FeasibilityHandlers\.register/);
+  for (const tool of EXPERIMENTAL_PRODUCTION_TOOLS) {
+    assert.ok(methods.has(tool.method));
+    assert.ok(readAccess.includes('"' + tool.method + '"'));
+    assert.equal(tool.annotations.readOnlyHint, true);
+    assert.ok(recipeTools(true).includes(tool));
+    assert.ok(!recipeTools(false).includes(tool));
+    assert.ok(!TOOLS.includes(tool));
+  }
+  assert.ok(recipeTools(true).find(t => t.name === "query_recipe_graph").inputSchema.captureRoutes);
+  assert.ok(!recipeTools(false).find(t => t.name === "query_recipe_graph").inputSchema.captureRoutes);
 });
 
 test("every tool states all four MCP hints, consistently", () => {

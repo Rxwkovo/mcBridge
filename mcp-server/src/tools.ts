@@ -30,6 +30,28 @@ export const EXPERIMENTAL_RECIPE_TOOLS: ToolDef[] = [
   { name: "find_production_recipes", method: "experimental.recipeFind", title: "Find production routes", description: "Read a stable page of producers from the current immutable index. Supply item:namespace:id or fluid:namespace:id and the current epoch. Reload invalidates all pages.", inputSchema: { epoch: z.string().max(32), target: z.string().max(270), offset: z.number().int().min(0).max(32768).optional(), limit: z.number().int().min(1).max(50).optional() }, annotations: READ },
   { name: "query_recipe_graph", method: "experimental.recipeGraph", title: "Query production dependency graph", description: "Experimental bounded alternative-route graph. Reports missing dependencies and cycles; not a globally optimized bill of materials or a guarantee of production.", inputSchema: { epoch: z.string().max(32), mode: z.enum(["inline", "start", "page", "cancel"]).optional(), job: z.string().max(128).optional(), offset: z.number().int().min(0).optional(), limit: z.number().int().min(1).max(50).optional(), target: z.string().max(270).optional(), depth: z.number().int().min(0).max(12).optional(), maxRoutes: z.number().int().min(1).max(128).optional(), amount: z.number().int().min(1).max(1_000_000_000).optional(), routes: z.record(z.string().max(512), z.string().max(512)).optional(), alternatives: z.record(z.string().max(512), z.string().max(512)).optional() }, annotations: READ },
 ];
+const worldPosition = z.object({ dimension: z.string().max(256).optional(),
+  x: z.number().int().min(-30_000_000).max(30_000_000), y: z.number().int().min(-2048).max(2047),
+  z: z.number().int().min(-30_000_000).max(30_000_000) });
+
+/** Explicit opt-in, in addition to the runtime recipe tools. */
+export const EXPERIMENTAL_PRODUCTION_TOOLS: ToolDef[] = [
+  { name: "get_machine_semantics_capabilities", method: "experimental.machineSemanticsCapabilities", title: "Machine semantics capabilities", description: "Versioned native Create machine requirements and limits of live evidence.", inputSchema: {}, annotations: READ },
+  { name: "inspect_machine_semantics", method: "experimental.machineSemanticsInspect", title: "Inspect machine requirements", description: "Inspect requirements for a live recipe ID, including ordered assembly steps, alternative devices and unknown conditions.", inputSchema: { epoch: z.string().max(32), recipeId: z.string().max(256) }, annotations: READ },
+  { name: "evaluate_production_route", method: "experimental.productionEvaluate", title: "Evaluate selected production stages", description: "Read-only evidence about a selected recipe route segment. Dependencies are keyed by recipe ID in parent-before-child order. Bind explicit positions by recipe or assembly step ID. Returns confirmed blockers and unverified conditions without authorizing execution.", inputSchema: { epoch: z.string().max(32), recipeId: z.string().max(256), target: z.string().max(270).optional(),
+    dependencies: z.record(z.string().max(256), z.object({ parentRecipeId: z.string().max(256) })).optional(),
+    positions: z.record(z.string().max(256), worldPosition).optional() }, annotations: READ },
+];
+
+export function recipeTools(production: boolean): ToolDef[] {
+  if (!production) return EXPERIMENTAL_RECIPE_TOOLS;
+  return [...EXPERIMENTAL_RECIPE_TOOLS.map(def => def.method !== "experimental.recipeGraph" ? def : {
+    ...def,
+    description: def.description + " Start mode supports an opt-in capture budget and root producer offset. Page the captured graph and follow explicit frontier resources for separate subgraphs.",
+    inputSchema: { ...def.inputSchema, captureRoutes: z.number().int().min(1).max(2048).optional(),
+      producerOffset: z.number().int().min(0).max(32768).optional() },
+  }), ...EXPERIMENTAL_PRODUCTION_TOOLS];
+}
 /** Changes the world or inventories in a way that cannot simply be undone; repeating it acts again. */
 export const WRITE: ToolAnnotations = { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false };
 /** Replaces state with the given value; repeating the same call changes nothing more. */

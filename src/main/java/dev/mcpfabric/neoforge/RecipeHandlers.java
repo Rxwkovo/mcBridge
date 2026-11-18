@@ -14,8 +14,8 @@ import java.util.TreeMap;
 /** Experimental read-only recipe RPC. Graph work uses copied metadata outside the server thread. */
 final class RecipeHandlers {
 	private static final Gson JSON = new Gson();
-	private interface Action<T> { T run(RuntimeRecipeIndex index) throws RpcException; }
-	private static <T> T onServer(RpcContext ctx,Supplier<RuntimeRecipeIndex> service,Action<T> action) throws RpcException {
+	interface Action<T> { T run(RuntimeRecipeIndex index) throws RpcException; }
+	static <T> T onServer(RpcContext ctx,Supplier<RuntimeRecipeIndex> service,Action<T> action) throws RpcException {
 		var server=ServerHolder.get();if(server==null)throw RpcException.noServer();
 		return MainThread.call(server,5000,()->{
 			Gates.registryRead();
@@ -25,7 +25,7 @@ final class RecipeHandlers {
 			return action.run(index);
 		});
 	}
-	private static long epoch(RpcContext ctx) throws RpcException {
+	static long epoch(RpcContext ctx) throws RpcException {
 		try{return Long.parseLong(ctx.getString("epoch"));}catch(NumberFormatException error){throw RpcException.badRequest("Invalid epoch.");}
 	}
 	private static JsonObject envelope(RuntimeRecipeIndex index) {
@@ -69,11 +69,17 @@ final class RecipeHandlers {
 			if(!mode.equals("inline")&&!mode.equals("start"))throw RpcException.badRequest("Invalid graph mode.");
 			String target=resource(ctx);int depth=ctx.optInt("depth",4),limit=ctx.optInt("maxRoutes",64);
 			if(depth<0||depth>12||limit<1||limit>128)throw RpcException.badRequest("Invalid graph budget.");
+			boolean extended=mode.equals("start")&&Boolean.getBoolean("mechagent.experimentalProductionFeasibility");
+			int captureLimit=ctx.optInt("captureRoutes",limit), producerOffset=ctx.optInt("producerOffset",0);
+			if((!extended&&(ctx.has("captureRoutes")||producerOffset!=0))||captureLimit<1||captureLimit>2048||producerOffset<0)
+				throw RpcException.badRequest("Extended graph capture requires v1.1-C and start mode.");
 			long amount=ctx.optLong("amount",1);if(amount<1||amount>1_000_000_000L)throw RpcException.badRequest("Invalid target amount.");
 			var routeChoices=selections(ctx,"routes",256);var ingredientChoices=selections(ctx,"alternatives",1024);
 			if(mode.equals("start"))return onServer(ctx,service,index->{
 				long e=epoch(ctx);var snapshot=index.current(e);if(snapshot==null)throw new RpcException(index.epoch()!=e?"stale_epoch":"index_not_ready","Obtain a current ready epoch.");
-				String job=index.jobs().start(ctx.credentialId(),e,snapshot,target,depth,limit,amount,routeChoices,ingredientChoices,System.nanoTime(),()->McpFabric.readCredentialIsActive(ctx.credentialId()));
+				if(producerOffset>snapshot.find(target).size())throw RpcException.badRequest("Invalid root producer offset.");
+				String job=index.jobs().start(ctx.credentialId(),e,snapshot,target,depth,captureLimit,producerOffset,amount,routeChoices,ingredientChoices,System.nanoTime(),
+					()->McpFabric.config().enableRegistryRead&&McpFabric.readCredentialIsActive(ctx.credentialId()));
 				if(job==null)throw new RpcException("quota_exceeded","Graph task budget exhausted.");
 				var response=new JsonObject();response.addProperty("job",job);response.addProperty("epoch",Long.toString(e));response.addProperty("status","accepted");return response;
 			});

@@ -4,17 +4,19 @@ import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
 import { Client } from '../../mcp-server/node_modules/@modelcontextprotocol/sdk/dist/esm/client/index.js';
 import { StdioClientTransport } from '../../mcp-server/node_modules/@modelcontextprotocol/sdk/dist/esm/client/stdio.js';
+import { checkPrecision } from './verify-feasibility.mjs';
 const gameArg=process.argv.find(arg=>arg.startsWith('--game-dir='));
 const game=path.resolve(gameArg?.slice('--game-dir='.length)??'integration-test/production-client/.minecraft/versions/Mechanomania');
 const relative=path.relative(path.resolve('integration-test'),await fs.realpath(game));
 if(!relative||relative.startsWith('..')||path.isAbsolute(relative))throw Error('Expected an isolated integration-test game directory');
 const config=JSON.parse((await fs.readFile(path.join(game,'config/mcpfabric.config.json'),'utf8')).replace(/^\uFEFF/,''));
 if(config.host!=='127.0.0.1'||!config.requireAuth||!config.readToken||config.enableWorldWrite||config.enableCommands||config.enablePlayerControl)throw Error('Unsafe isolated client configuration');
-const results=path.resolve('integration-test/v11b-client/runs',new Date().toISOString().replace(/\D/g,'').slice(0,14)+'-'+randomBytes(3).toString('hex'));await fs.mkdir(results,{recursive:true});
+const feasibility=process.argv.includes('--feasibility');
+const results=path.resolve(feasibility?'integration-test/v11c-client/runs':'integration-test/v11b-client/runs',new Date().toISOString().replace(/\D/g,'').slice(0,14)+'-'+randomBytes(3).toString('hex'));await fs.mkdir(results,{recursive:true});
 const requireComplete=process.argv.includes('--require-complete');
 const scanCatalog=process.argv.includes('--catalog');
 const client=new Client({name:'v11b-readonly-acceptance',version:'1'});
-const transport=new StdioClientTransport({command:process.execPath,args:[path.resolve('mcp-server/dist/index.js')],env:{...process.env,MCPFABRIC_URL:`http://127.0.0.1:${config.port}`,MCPFABRIC_TOKEN:config.readToken,MCPFABRIC_TOOLSETS:'world,readonly',MECHAGENT_EXPERIMENTAL_RECIPES:'true'},stderr:'ignore'});
+const transport=new StdioClientTransport({command:process.execPath,args:[path.resolve('mcp-server/dist/index.js')],env:{...process.env,MCPFABRIC_URL:`http://127.0.0.1:${config.port}`,MCPFABRIC_TOKEN:config.readToken,MCPFABRIC_TOOLSETS:'world,readonly',MECHAGENT_EXPERIMENTAL_RECIPES:'true',MECHAGENT_EXPERIMENTAL_PRODUCTION:String(feasibility)},stderr:'ignore'});
 let records=[],failure;
 async function call(name,args={}){const start=performance.now();const response=await client.callTool({name,arguments:args});records.push({name,args,ms:performance.now()-start,response});await fs.writeFile(path.join(results,'mcp.json'),JSON.stringify(records,null,2));return response;}
 try {
@@ -44,6 +46,28 @@ try {
   await call('inspect_process_recipe',{epoch:cap.epoch,recipeId});
  }
  const graph=await call('query_recipe_graph',{epoch:cap.epoch,target:'item:create:precision_mechanism',depth:6,maxRoutes:128});assert.ok(!graph.isError);
+ if(feasibility) {
+  const checkedCall=async (name,args)=>{const result=await call(name,args);assert.ok(!result.isError,JSON.stringify(result));return result.structuredContent;};
+  const precision=await checkPrecision(checkedCall,cap.epoch,true);
+  const press='create:pressing/iron_ingot', position={x:-448,y:78,z:30};
+  const existing=await call('get_block',position);
+  let world;
+  if(existing.structuredContent?.id==='create:mechanical_press') {
+   const evaluation=await checkedCall('evaluate_production_route',{epoch:cap.epoch,recipeId:press,positions:{[press]:position}});
+   const kinetic=await checkedCall('inspect_create_kinetic',position);
+   const evidence=evaluation.stages[0].observation?.checks.find(check=>check.condition==='power');
+   assert.ok(evidence);
+   assert.equal(evidence.observed.actualRpm,kinetic.rpm);
+   assert.equal(evidence.observed.theoreticalRpm,kinetic.theoreticalRpm);
+   world={position,evaluation,kinetic};
+  } else world={position,observed:existing.structuredContent??existing.content,status:'reference_machine_unavailable'};
+  const unfamiliar=[];
+  for(const recipeId of ['create:filling/honey_bottle','kubejs:sequenced_assembly/precision_mechanism','create:compacting/blaze_cake','create:cutting/bamboo_planks','create:mechanical_crafting/crushing_wheel']) {
+   const response=await call('evaluate_production_route',{epoch:cap.epoch,recipeId});
+   unfamiliar.push({recipeId,result:response.structuredContent,error:response.isError??false});
+  }
+  await fs.writeFile(path.join(results,'feasibility.json'),JSON.stringify({precision,world,unfamiliar},null,2));
+ }
  if(scanCatalog) {
   const activeIds=new Set();let offset=0;
   for(let page=0;page<656;page++) {

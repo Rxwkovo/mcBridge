@@ -16,6 +16,18 @@ final class CreateKineticAdapter implements KineticObserver {
 	private static final String KINETIC = "com.simibubi.create.content.kinetics.base.KineticBlockEntity";
 	private static final String ROTATE = "com.simibubi.create.content.kinetics.base.IRotate";
 
+	CreateAdapterProvider.Power nativePower(BlockEntity entity) throws ReflectiveOperationException {
+		Class<?> kinetic = Class.forName(KINETIC);
+		if (!kinetic.isInstance(entity)) throw new ReflectiveOperationException("not kinetic");
+		float rpm = ((Number) kinetic.getMethod("getSpeed").invoke(entity)).floatValue();
+		float theoretical = ((Number) kinetic.getMethod("getTheoreticalSpeed").invoke(entity)).floatValue();
+		if (!Float.isFinite(rpm) || !Float.isFinite(theoretical)) throw new ReflectiveOperationException("non-finite speed");
+		return new CreateAdapterProvider.Power(rpm, theoretical,
+			(Boolean) kinetic.getMethod("isOverStressed").invoke(entity),
+			(Boolean) kinetic.getMethod("hasNetwork").invoke(entity),
+			(Boolean) kinetic.getMethod("isSpeedRequirementFulfilled").invoke(entity));
+	}
+
 	@Override
 	public JsonObject inspect(BlockEntity entity) {
 		try {

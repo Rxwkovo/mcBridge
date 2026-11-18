@@ -63,6 +63,7 @@ final class Create610RecipeDecoder {
 		conditions.put("duration", read(recipe,"getProcessingDuration",PROCESS).toString());
 		conditions.put("duration_unit", "recipe_processing_units_not_wall_time");
 		conditions.put("processing_category",type);
+		if (type.equals(CLASSES.get(recipe.getClass().getName()))) conditions.put("machine_recipe_contract", "create_6.0.10_native");
 		String machine=switch(type) {
 			case "create:mixing" -> "mechanical_mixer_with_basin";
 			case "create:compacting" -> "mechanical_press_with_basin";
@@ -105,7 +106,8 @@ final class Create610RecipeDecoder {
 		var field=recipe.getClass().getField("resultPool");
 		if(!field.getDeclaringClass().getName().equals(SEQUENCE))throw new IllegalArgumentException("unknown result pool");
 		var pool=bounded((List<?>)field.get(recipe),64);
-		var conditions = Map.of("loops",Integer.toString(loops), "output_probability_model","exclusive_weighted_result_pool", "processing_category",type);
+		var conditions = Map.of("loops",Integer.toString(loops), "output_probability_model","exclusive_weighted_result_pool",
+			"processing_category",type, "machine_recipe_contract", "create_6.0.10_native");
 		return new ProcessRecipe(id,type,serializer,"create-6.0.10-sequence","partial",inputs,outputs(pool,true),
 			List.of("sequence_tool_reuse_and_remainders", "machine_runtime_conditions", "item_components"),conditions,steps);
 	}

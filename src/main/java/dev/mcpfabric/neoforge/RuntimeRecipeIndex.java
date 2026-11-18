@@ -18,6 +18,7 @@ public final class RuntimeRecipeIndex implements AutoCloseable {
 	private final MinecraftServer server;
 	private final RecipeGraphJobs graphJobs = new RecipeGraphJobs();
 	private final TickBudget directReadBudget = new TickBudget(2, 2_000_000L);
+	private final TickBudget feasibilityBudget = new TickBudget(8, 2_000_000L);
 	private final ThreadPoolExecutor worker = new ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS,
 		new ArrayBlockingQueue<>(1), r -> {
 		var t = new Thread(r, "bridge-recipe-index"); t.setDaemon(true); return t;
@@ -86,6 +87,7 @@ public final class RuntimeRecipeIndex implements AutoCloseable {
 	public long epoch() { checkThread(); return epoch; }
 	void refreshManager() { checkThread(); if (manager != server.getRecipeManager()) invalidate(); }
 	public RecipeGraphJobs jobs() {checkThread();return graphJobs;}
+	TickBudget feasibilityBudget() {checkThread();return feasibilityBudget;}
 	public String state() { checkThread(); return state; }
 	public int decoded() { checkThread(); return rows == null ? 0 : rows.size(); }
 	public int totalRecipes() { checkThread(); return totalRecipes; }

@@ -34,6 +34,8 @@ public final class NeoForgeEntrypoint {
 		McpFabric.init(new NeoForgePlatform(container, dist));
 		if (Boolean.getBoolean("mechagent.experimentalCapabilityProbe")) ProbeHandlers.register(McpFabric.router(), () -> probeService);
 		if (Boolean.getBoolean("mechagent.experimentalRecipeIntelligence")) RecipeHandlers.register(McpFabric.router(), () -> recipeIndex);
+		if (Boolean.getBoolean("mechagent.experimentalRecipeIntelligence") && Boolean.getBoolean("mechagent.experimentalProductionFeasibility"))
+			FeasibilityHandlers.register(McpFabric.router(), () -> recipeIndex);
 
 		IEventBus bus = NeoForge.EVENT_BUS;
 		bus.addListener(NeoForgeEntrypoint::onServerStarted);
