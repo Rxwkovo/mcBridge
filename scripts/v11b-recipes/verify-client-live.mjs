@@ -4,7 +4,10 @@ import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
 import { Client } from '../../mcp-server/node_modules/@modelcontextprotocol/sdk/dist/esm/client/index.js';
 import { StdioClientTransport } from '../../mcp-server/node_modules/@modelcontextprotocol/sdk/dist/esm/client/stdio.js';
-const repo=process.cwd(), game=path.resolve('integration-test/production-client/.minecraft/versions/Mechanomania');
+const gameArg=process.argv.find(arg=>arg.startsWith('--game-dir='));
+const game=path.resolve(gameArg?.slice('--game-dir='.length)??'integration-test/production-client/.minecraft/versions/Mechanomania');
+const relative=path.relative(path.resolve('integration-test'),await fs.realpath(game));
+if(!relative||relative.startsWith('..')||path.isAbsolute(relative))throw Error('Expected an isolated integration-test game directory');
 const config=JSON.parse((await fs.readFile(path.join(game,'config/mcpfabric.config.json'),'utf8')).replace(/^\uFEFF/,''));
 if(config.host!=='127.0.0.1'||!config.requireAuth||!config.readToken||config.enableWorldWrite||config.enableCommands||config.enablePlayerControl)throw Error('Unsafe isolated client configuration');
 const results=path.resolve('integration-test/v11b-client/runs',new Date().toISOString().replace(/\D/g,'').slice(0,14)+'-'+randomBytes(3).toString('hex'));await fs.mkdir(results,{recursive:true});
@@ -60,6 +63,6 @@ try {
 }catch(error){failure={name:error.name,message:error.message};console.error(error.message);}
 finally {
  await client.close();const mods={};for(const name of await fs.readdir(path.join(game,'mods')))if(name.endsWith('.jar'))mods[name]=createHash('sha256').update(await fs.readFile(path.join(game,'mods',name))).digest('hex');
- await fs.writeFile(path.join(results,'manifest.json'),JSON.stringify({mods,failure,readOnly:true,requireComplete,scanCatalog,gameDirectory:'integration-test/production-client/.minecraft/versions/Mechanomania'},null,2));console.log(JSON.stringify({results,failure}));
+ await fs.writeFile(path.join(results,'manifest.json'),JSON.stringify({mods,failure,readOnly:true,requireComplete,scanCatalog,gameDirectory:path.relative(process.cwd(),game)},null,2));console.log(JSON.stringify({results,failure}));
 }
 if(failure)process.exitCode=1;

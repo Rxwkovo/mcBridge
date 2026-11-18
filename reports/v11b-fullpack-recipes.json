@@ -1,0 +1,139 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-11-18",
+  "branch": "v1.1b-runtime-recipes",
+  "runtimeCodeCommit": "44a0ab5bc8cc5c13a2aed05352328206459a2ea3",
+  "candidateSha256": "16de0cfc557f04f2bc4846e9b0bde57cf55fac8c4d5cf52e3aee4e9d640331c5",
+  "environment": {
+    "pack": "Mechanomania 1.1.13.1",
+    "minecraft": "1.21.1",
+    "loader": "neoforge",
+    "loaderVersion": "21.1.248",
+    "create": "6.0.10",
+    "kubejs": "2101.7.2-build.368",
+    "mode": "integrated_offline",
+    "worldBackup": "MechAgent RC1 Test_2026-11-18_10-34-09.zip",
+    "readOnlyMcp": true,
+    "modJars": 200,
+    "nonBridgeJarsMatchingReference": 199
+  },
+  "evidence": {
+    "run": "integration-test/v11b-client/runs/20261118025901-350dcd",
+    "launcherRun": "integration-test/v11b-fullpack-candidate/20261118025857-11a35e",
+    "mcpSha256": "f95a624c7d431512ce4f56d775018581084f053f732bde440b2db61ec06a96bb",
+    "catalogSha256": "6e39c50879e794b740fa1db5ccd47246566a813439fdd8dabf4c633ed17fb390",
+    "modManifestSha256": "e2353c528e2a1402d86d57320dd1c1af326780c4bf69da0dd4a0fb7830680915"
+  },
+  "index": {
+    "epoch": "8650770018102291334",
+    "status": "ready",
+    "activeRecipeCount": 17324,
+    "indexed": 17324,
+    "catalogIds": 17324,
+    "decoderFailures": 0,
+    "coverage": {
+      "create-6.0.10:partial": 1623,
+      "create-6.0.10-sequence:partial": 257,
+      "vanilla-1.21.1:partial": 13713,
+      "none:unsupported": 1701,
+      "kubejs-2101.7.2-build.368:partial": 30
+    },
+    "metrics": {
+      "max_copy_tick_nanos": 6408600,
+      "inspect_cache_misses": 0,
+      "elapsed_build_nanos": 114278901000,
+      "max_estimated_metadata_bytes": 67108864,
+      "estimated_metadata_bytes": 43115832,
+      "copy_nanos": 261610000,
+      "inspect_cache_hits": 0
+    }
+  },
+  "precisionMechanism": {
+    "producers": [
+      "create:sequenced_assembly/precision_mechanism",
+      "create_compressed:mechanism"
+    ],
+    "assembly": {
+      "loops": 5,
+      "inputs": [
+        {
+          "alternatives": [
+            "item:create:golden_sheet"
+          ],
+          "amount": 1,
+          "role": "assembly_base",
+          "tags": [
+            "c:plates/gold"
+          ]
+        },
+        {
+          "alternatives": [
+            "item:create:cogwheel"
+          ],
+          "amount": 5,
+          "role": "assembly_step_consumable",
+          "tags": []
+        },
+        {
+          "alternatives": [
+            "item:create:large_cogwheel"
+          ],
+          "amount": 5,
+          "role": "assembly_step_consumable",
+          "tags": []
+        },
+        {
+          "alternatives": [
+            "item:minecraft:iron_nugget"
+          ],
+          "amount": 5,
+          "role": "assembly_step_consumable",
+          "tags": [
+            "c:nuggets/iron"
+          ]
+        }
+      ],
+      "probability": 0.8
+    },
+    "dismantling": {
+      "inputs": [
+        {
+          "alternatives": [
+            "item:create_compressed:mechanism_block"
+          ],
+          "amount": 1,
+          "role": "ingredient",
+          "tags": []
+        }
+      ],
+      "outputs": [
+        {
+          "resource": "item:create:precision_mechanism",
+          "amount": 9,
+          "probability": 1
+        }
+      ]
+    },
+    "kubejsConsumer": {
+      "id": "kubejs:sequenced_assembly/precision_mechanism",
+      "outputs": [
+        {
+          "resource": "item:createages:brass_machine",
+          "amount": 1,
+          "probability": 1
+        }
+      ]
+    },
+    "query": {
+      "maxRoutes": 128,
+      "edges": 128,
+      "truncated": true,
+      "wallMs": 9.876400000008289
+    }
+  },
+  "decision": {
+    "experimentalAcceptance": "pass",
+    "defaultExposure": "no-go",
+    "unfamiliarPackAutonomousPlanning": "no-go"
+  }
+}
