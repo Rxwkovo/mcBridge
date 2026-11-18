@@ -11,15 +11,24 @@ const relative=path.relative(path.resolve('integration-test'),await fs.realpath(
 if(!relative||relative.startsWith('..')||path.isAbsolute(relative))throw Error('Expected an isolated integration-test game directory');
 const config=JSON.parse((await fs.readFile(path.join(game,'config/mcpfabric.config.json'),'utf8')).replace(/^\uFEFF/,''));
 if(config.host!=='127.0.0.1'||!config.requireAuth||!config.readToken||config.enableWorldWrite||config.enableCommands||config.enablePlayerControl)throw Error('Unsafe isolated client configuration');
-const execution=process.argv.includes('--execution');
+const provenance=process.argv.includes('--provenance');
+const execution=provenance||process.argv.includes('--execution');
 const feasibility=execution||process.argv.includes('--feasibility');
-const results=path.resolve(execution?'integration-test/v11d-client/runs':feasibility?'integration-test/v11c-client/runs':'integration-test/v11b-client/runs',new Date().toISOString().replace(/\D/g,'').slice(0,14)+'-'+randomBytes(3).toString('hex'));await fs.mkdir(results,{recursive:true});
+const results=path.resolve(provenance?'integration-test/v11e-client/runs':execution?'integration-test/v11d-client/runs':feasibility?'integration-test/v11c-client/runs':'integration-test/v11b-client/runs',new Date().toISOString().replace(/\D/g,'').slice(0,14)+'-'+randomBytes(3).toString('hex'));await fs.mkdir(results,{recursive:true});
 const requireComplete=process.argv.includes('--require-complete');
 const scanCatalog=process.argv.includes('--catalog');
 const client=new Client({name:'v11b-readonly-acceptance',version:'1'});
-const transport=new StdioClientTransport({command:process.execPath,args:[path.resolve('mcp-server/dist/index.js')],env:{...process.env,MCPFABRIC_URL:`http://127.0.0.1:${config.port}`,MCPFABRIC_TOKEN:config.readToken,MCPFABRIC_TOOLSETS:'world,readonly',MECHAGENT_EXPERIMENTAL_RECIPES:'true',MECHAGENT_EXPERIMENTAL_PRODUCTION:String(feasibility),MECHAGENT_EXPERIMENTAL_EXECUTION:String(execution)},stderr:'ignore'});
+const transport=new StdioClientTransport({command:process.execPath,args:[path.resolve('mcp-server/dist/index.js')],env:{...process.env,MCPFABRIC_URL:`http://127.0.0.1:${config.port}`,MCPFABRIC_TOKEN:config.readToken,MCPFABRIC_TOOLSETS:'world,readonly',MECHAGENT_EXPERIMENTAL_RECIPES:'true',MECHAGENT_EXPERIMENTAL_PRODUCTION:String(feasibility),MECHAGENT_EXPERIMENTAL_EXECUTION:String(execution),MECHAGENT_EXPERIMENTAL_PROVENANCE:String(provenance)},stderr:'ignore'});
 let records=[],failure;
 async function call(name,args={}){const start=performance.now();const response=await client.callTool({name,arguments:args});records.push({name,args,ms:performance.now()-start,response});await fs.writeFile(path.join(results,'mcp.json'),JSON.stringify(records,null,2));return response;}
+async function budgetedCall(name,args){
+ for(let tries=0;tries<20;tries++){
+  const value=await call(name,args);
+  if(value.structuredContent?.status!=='budget_exhausted')return value;
+  await new Promise(resolve=>setTimeout(resolve,100));
+ }
+ throw Error('World-read budget did not reopen');
+}
 try {
  await client.connect(transport);
  const tools=await client.listTools();assert.ok(tools.tools.some(t=>t.name==='query_recipe_graph'));
@@ -47,22 +56,38 @@ try {
   await call('inspect_process_recipe',{epoch:cap.epoch,recipeId});
  }
  const graph=await call('query_recipe_graph',{epoch:cap.epoch,target:'item:create:precision_mechanism',depth:6,maxRoutes:128});assert.ok(!graph.isError);
+ if(provenance) {
+  assert.ok(tools.tools.some(t=>t.name==='trace_material_provenance'));
+  const positions=[76,75,74].map(y=>({x:-448,y,z:30}));
+  const trace=args=>budgetedCall('trace_material_provenance',{epoch:cap.epoch,...args});
+  const start=await trace({mode:'start',itemId:'create:iron_sheet',positions});
+  assert.equal(start.structuredContent?.status,'watching');
+  const handle=start.structuredContent.handle;
+  const sample=await trace({mode:'read',handle});
+  assert.equal(sample.structuredContent?.status,'sampled');
+  const evidence=sample.structuredContent.evidence;
+  assert.equal(evidence.topology.nodes[0].kind,'depot');
+  assert.ok(evidence.topology.edges.some(edge=>edge.relation==='physical_adjacency'));
+  assert.equal(evidence.delivery,'unknown');
+  assert.equal(evidence.page.events.length,0);
+  await trace({mode:'cancel',handle});
+ }
  if(execution) {
   assert.ok(tools.tools.some(t=>t.name==='evaluate_execution_chain'));
   for(const recipeId of ['create:filling/honey_bottle','create:mechanical_crafting/crushing_wheel']) {
-   const view=await call('evaluate_execution_chain',{epoch:cap.epoch,mode:'start',recipeId,position:{x:-448,y:78,z:30}});
+   const view=await budgetedCall('evaluate_execution_chain',{epoch:cap.epoch,mode:'start',recipeId,position:{x:-448,y:78,z:30}});
    assert.equal(view.structuredContent?.status,'unsupported_recipe_contract');
   }
   const press='create:pressing/iron_ingot';
-  const start=await call('evaluate_execution_chain',{epoch:cap.epoch,mode:'start',recipeId:press,position:{x:-448,y:78,z:30}});
+  const start=await budgetedCall('evaluate_execution_chain',{epoch:cap.epoch,mode:'start',recipeId:press,position:{x:-448,y:78,z:30}});
   assert.equal(start.structuredContent?.status,'watching');
-  const sample=await call('evaluate_execution_chain',{epoch:cap.epoch,mode:'sample',handle:start.structuredContent.handle});
+  const sample=await budgetedCall('evaluate_execution_chain',{epoch:cap.epoch,mode:'sample',handle:start.structuredContent.handle});
   assert.equal(sample.structuredContent?.evidence?.clock?.unit,'press_cycle_units');
   assert.equal(sample.structuredContent.evidence.processing,'unknown');
   await call('evaluate_execution_chain',{epoch:cap.epoch,mode:'cancel',handle:start.structuredContent.handle});
  }
  if(feasibility) {
-  const checkedCall=async (name,args)=>{const result=await call(name,args);assert.ok(!result.isError,JSON.stringify(result));return result.structuredContent;};
+  const checkedCall=async (name,args)=>{const result=await budgetedCall(name,args);assert.ok(!result.isError,JSON.stringify(result));return result.structuredContent;};
   const precision=await checkPrecision(checkedCall,cap.epoch,true);
   const press='create:pressing/iron_ingot', position={x:-448,y:78,z:30};
   const existing=await call('get_block',position);

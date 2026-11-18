@@ -14,6 +14,7 @@ public final class ExecutionMixinGate implements IMixinConfigPlugin {
 			&& Boolean.getBoolean("mechagent.experimentalProductionFeasibility")
 			&& Boolean.getBoolean("mechagent.experimentalExecutionEvidence");
 		if (!optedIn) return false;
+		if (mixinClassName.endsWith("LogisticsMixin") && !Boolean.getBoolean("mechagent.experimentalMaterialProvenance")) return false;
 		var mods = LoadingModList.get();
 		return mods != null && mods.getMods().stream().anyMatch(mod ->
 			mod.getModId().equals("create") && mod.getVersion().toString().equals("6.0.10"));

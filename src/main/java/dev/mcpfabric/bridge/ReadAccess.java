@@ -10,6 +10,7 @@ import java.util.Set;
 public final class ReadAccess {
 	static final Set<String> METHODS = Set.of(
 			"experimental.executionEvidence",
+			"experimental.materialProvenance",
 			"experimental.machineSemanticsCapabilities", "experimental.machineSemanticsInspect", "experimental.productionEvaluate",
 			"experimental.recipeCapabilities", "experimental.recipeInspect", "experimental.recipeFind", "experimental.recipeGraph",
 			"experimental.probeOpen", "experimental.probeCreate", "experimental.probeNext", "experimental.probeSnapshot", "experimental.probeCancel", "experimental.probeClose", "experimental.probeLeaseCheck",

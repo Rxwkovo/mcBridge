@@ -20,18 +20,21 @@ public final class ExecutionHooks {
 		final ServerLevel level;
 		final BlockEntity basin;
 		final Recipe<?> recipe;
+		final boolean emptyLogisticsBuffer;
 		List<ExecutionNative.Stock> accepted = List.of();
+		ItemStack logisticsBuffer;
 		Batch(Batch prior, ServerLevel level, BlockEntity basin, Recipe<?> recipe) {
 			this.prior = prior; this.level = level; this.basin = basin; this.recipe = recipe;
+			this.emptyLogisticsBuffer = LogisticsHooks.watchesBasin(basin) && LogisticsNative.emptyBuffer(basin);
 		}
 	}
 
 	public static Batch begin(BlockEntity mixer) {
 		var service = NeoForgeEntrypoint.executionEvidence();
 		if (service == null || !(mixer.getLevel() instanceof ServerLevel level)
-				|| !level.getServer().isSameThread() || !service.active() || !ExecutionNative.exact(mixer, ExecutionNative.MIXER)) return null;
+				|| !level.getServer().isSameThread() || !ExecutionNative.exact(mixer, ExecutionNative.MIXER)) return null;
 		var basin = ExecutionNative.loadedEntity(level, mixer.getBlockPos().below(2));
-		if (!ExecutionNative.exact(basin, ExecutionNative.BASIN) || !service.watchesBasin(basin)) return null;
+		if (!ExecutionNative.exact(basin, ExecutionNative.BASIN) || !service.watchesBasin(basin) && !LogisticsHooks.watchesBasin(basin)) return null;
 		try {
 			var recipe = ExecutionNative.selectedRecipe(mixer);
 			if (recipe == null) return null;
@@ -48,6 +51,12 @@ public final class ExecutionHooks {
 		var contents = new ArrayList<ExecutionNative.Stock>();
 		for (var stack : items) if (!stack.isEmpty()) contents.add(ExecutionNative.stock(stack, stack.getCount()));
 		batch.accepted = List.copyOf(contents);
+		if (batch.emptyLogisticsBuffer && items.size() == 1 && !items.getFirst().isEmpty()) {
+			var buffered = LogisticsNative.singleBuffer(basin);
+			var item = items.getFirst();
+			if (buffered != null && buffered.is(item.getItem()) && buffered.getCount() == item.getCount()
+					&& item.getComponentsPatch().isEmpty() && buffered.getComponentsPatch().isEmpty()) batch.logisticsBuffer = buffered;
+		}
 	}
 
 	public static void end(Batch batch, boolean returnedNormally) {
@@ -56,6 +65,7 @@ public final class ExecutionHooks {
 		var service = NeoForgeEntrypoint.executionEvidence();
 		if (returnedNormally && service != null && !batch.accepted.isEmpty())
 			service.produced(batch.level, batch.basin, batch.recipe, batch.accepted);
+		if (returnedNormally && batch.logisticsBuffer != null) LogisticsHooks.produced(batch.basin, batch.logisticsBuffer);
 	}
 
 	public record Transfer(ServerLevel level, BlockEntity basin, BlockPos target, BlockEntity receiver,

@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 // Runs against the compiled server: npm run build first (npm test does).
 import { AGENT_TOOLS } from "../dist/agent/tools.js";
 import { SCRIPT_TOOLS } from "../dist/script/tools.js";
-import { TOOLS, recipeTools, EXPERIMENTAL_PRODUCTION_TOOLS, EXECUTION_EVIDENCE_TOOL } from "../dist/tools.js";
+import { TOOLS, recipeTools, EXPERIMENTAL_PRODUCTION_TOOLS, EXECUTION_EVIDENCE_TOOL, MATERIAL_PROVENANCE_TOOL } from "../dist/tools.js";
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
@@ -103,6 +103,16 @@ test("execution evidence is an independently gated read-only world tool", () => 
   assert.ok(!recipeTools(false, true).includes(evidence));
   assert.ok(!TOOLS.includes(evidence));
   assert.equal(evidence.annotations.readOnlyHint, true);
+});
+
+test("material provenance requires every experimental layer and uses read-only RPC", () => {
+  const tool = MATERIAL_PROVENANCE_TOOL;
+  assert.ok(registeredMethods().has(tool.method));
+  assert.ok(recipeTools(true, true, true).includes(tool));
+  assert.ok(!recipeTools(true, true).includes(tool));
+  assert.ok(!recipeTools(true, false, true).includes(tool));
+  assert.ok(!TOOLS.includes(tool));
+  assert.equal(tool.annotations.readOnlyHint, true);
 });
 
 test("tool names are unique across the bridge, agent and script tools", () => {

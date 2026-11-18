@@ -3,6 +3,7 @@ package dev.mcpfabric.neoforge.execution;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.mcpfabric.neoforge.ExecutionHooks;
+import dev.mcpfabric.neoforge.LogisticsHooks;
 import java.util.List;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -27,10 +28,15 @@ abstract class BasinOutputMixin {
 		at = @At(value = "INVOKE", target = "Lnet/neoforged/neoforge/items/ItemHandlerHelper;insertItemStacked(Lnet/neoforged/neoforge/items/IItemHandler;Lnet/minecraft/world/item/ItemStack;Z)Lnet/minecraft/world/item/ItemStack;", remap = false))
 	private ItemStack mechagent$sampleInsertion(IItemHandler target, ItemStack offered, boolean simulated, Operation<ItemStack> original) {
 		ExecutionHooks.Transfer transfer = null;
+		LogisticsHooks.Attempt logistics = null;
 		try { transfer = ExecutionHooks.beforeInsert((BlockEntity) (Object) this, offered, simulated); }
 		catch (RuntimeException | LinkageError ignored) { /* Observation may degrade independently. */ }
+		try { logistics = LogisticsHooks.basin((BlockEntity) (Object) this, offered, simulated); }
+		catch (RuntimeException | LinkageError ignored) { /* Preserve the native path. */ }
 		var remainder = original.call(target, offered, simulated);
 		try { ExecutionHooks.afterInsert(transfer, remainder); }
+		catch (RuntimeException | LinkageError ignored) { /* Preserve the native result. */ }
+		try { LogisticsHooks.inserted(logistics, remainder, "Create Basin native spout insertion and receiver stock"); }
 		catch (RuntimeException | LinkageError ignored) { /* Preserve the native result. */ }
 		return remainder;
 	}

@@ -56,14 +56,25 @@ export const EXECUTION_EVIDENCE_TOOL: ToolDef = {
     handle: z.string().length(43).optional(), eventAfter: z.number().int().nonnegative().optional() }, annotations: READ,
 };
 
-export function recipeTools(production: boolean, execution = false): ToolDef[] {
+export const MATERIAL_PROVENANCE_TOOL: ToolDef = {
+  name: "trace_material_provenance", method: "experimental.materialProvenance", title: "Trace observed material transfers",
+  description: "Read-only evidence graph for one unpatched item identity over explicitly scoped loaded coordinates. Separate direct receiving edges and local batch links from possible upstream sources and unexplained balance residuals.",
+  inputSchema: { epoch: z.string().max(32), mode: z.enum(["start", "read", "cancel"]),
+    itemId: z.string().max(256).optional(), positions: z.array(executionPosition).min(1).max(24).optional(),
+    dimension: z.string().max(256).optional(), handle: z.string().length(43).optional(),
+    after: z.number().int().nonnegative().optional(), untilSequence: z.number().int().nonnegative().optional(),
+    limit: z.number().int().min(1).max(32).optional() }, annotations: READ,
+};
+
+export function recipeTools(production: boolean, execution = false, provenance = false): ToolDef[] {
   if (!production) return EXPERIMENTAL_RECIPE_TOOLS;
   return [...EXPERIMENTAL_RECIPE_TOOLS.map(def => def.method !== "experimental.recipeGraph" ? def : {
     ...def,
     description: def.description + " Start mode supports an opt-in capture budget and root producer offset. Page the captured graph and follow explicit frontier resources for separate subgraphs.",
     inputSchema: { ...def.inputSchema, captureRoutes: z.number().int().min(1).max(2048).optional(),
       producerOffset: z.number().int().min(0).max(32768).optional() },
-  }), ...EXPERIMENTAL_PRODUCTION_TOOLS, ...(execution ? [EXECUTION_EVIDENCE_TOOL] : [])];
+  }), ...EXPERIMENTAL_PRODUCTION_TOOLS, ...(execution ? [EXECUTION_EVIDENCE_TOOL] : []),
+    ...(execution && provenance ? [MATERIAL_PROVENANCE_TOOL] : [])];
 }
 /** Changes the world or inventories in a way that cannot simply be undone; repeating it acts again. */
 export const WRITE: ToolAnnotations = { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false };

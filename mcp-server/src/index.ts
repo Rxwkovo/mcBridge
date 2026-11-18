@@ -106,7 +106,8 @@ function imageResult(result: unknown): CallToolResult {
 
 function registerTools(server: McpServer, bridge: BridgeClient, supervised: SupervisedSession, groups: Set<string>): void {
   const catalogue = process.env.MECHAGENT_EXPERIMENTAL_RECIPES === "true"
-    ? [...TOOLS, ...recipeTools(process.env.MECHAGENT_EXPERIMENTAL_PRODUCTION === "true", process.env.MECHAGENT_EXPERIMENTAL_EXECUTION === "true")] : TOOLS;
+    ? [...TOOLS, ...recipeTools(process.env.MECHAGENT_EXPERIMENTAL_PRODUCTION === "true",
+      process.env.MECHAGENT_EXPERIMENTAL_EXECUTION === "true", process.env.MECHAGENT_EXPERIMENTAL_PROVENANCE === "true")] : TOOLS;
   for (const def of catalogue as ToolDef[]) {
     if (!groups.has(groupOfMethod(def.method)) || !servesHints(groups, def.annotations)) continue;
     const config = {
