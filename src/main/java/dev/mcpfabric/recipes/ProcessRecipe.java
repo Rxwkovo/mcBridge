@@ -18,6 +18,7 @@ public record ProcessRecipe(String id, String type, String serializer, String de
 	public boolean hasCompleteDeclaredInputs() {
 		return !status.equals("dynamic") && !status.equals("unsupported")
 			&& !unknownFields.contains("custom_fluid_ingredient")
+			&& !unknownFields.contains("component_sensitive_ingredient")
 			&& steps.stream().allMatch(ProcessRecipe::hasCompleteDeclaredInputs);
 	}
 	public record Input(List<String> alternatives, long amount, String role, List<String> tags) {

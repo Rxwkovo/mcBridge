@@ -79,7 +79,11 @@ public final class RuntimeRecipeDecoder {
 		var unknown = new ArrayList<String>();
 		for (var ingredient : recipe.getIngredients()) {
 			if(!ingredient.isCustom()&&ingredient.getValues().length==0)continue;
-			try { inputs.add(RecipeItemInputs.read(ingredient,"ingredient")); }
+			try {
+				inputs.add(RecipeItemInputs.read(ingredient,"ingredient"));
+				if (!unknown.contains("component_sensitive_ingredient") && RecipeItemInputs.componentSensitive(ingredient, 0))
+					unknown.add("component_sensitive_ingredient");
+			}
 			catch(IllegalArgumentException error) { return new ProcessRecipe(id,type,serializer,"vanilla-1.21.1","partial",inputs,List.of(),List.of("ingredient_budget_or_contract")); }
 		}
 		var result = recipe.getResultItem(server.registryAccess());

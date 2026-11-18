@@ -30,12 +30,15 @@ import net.minecraft.server.level.ServerLevel;
 public final class NeoForgeEntrypoint {
 	private static ProbeService probeService;
 	private static RuntimeRecipeIndex recipeIndex;
+	private static volatile ExecutionEvidenceService executionEvidence;
+	static ExecutionEvidenceService executionEvidence() { return executionEvidence; }
 	public NeoForgeEntrypoint(IEventBus modBus, ModContainer container, Dist dist) {
 		McpFabric.init(new NeoForgePlatform(container, dist));
 		if (Boolean.getBoolean("mechagent.experimentalCapabilityProbe")) ProbeHandlers.register(McpFabric.router(), () -> probeService);
 		if (Boolean.getBoolean("mechagent.experimentalRecipeIntelligence")) RecipeHandlers.register(McpFabric.router(), () -> recipeIndex);
 		if (Boolean.getBoolean("mechagent.experimentalRecipeIntelligence") && Boolean.getBoolean("mechagent.experimentalProductionFeasibility"))
 			FeasibilityHandlers.register(McpFabric.router(), () -> recipeIndex);
+		if (ExecutionEvidenceHandlers.enabled()) ExecutionEvidenceHandlers.register(McpFabric.router(), () -> recipeIndex);
 
 		IEventBus bus = NeoForge.EVENT_BUS;
 		bus.addListener(NeoForgeEntrypoint::onServerStarted);
@@ -56,9 +59,12 @@ public final class NeoForgeEntrypoint {
 		McpFabric.onServerStarted(event.getServer());
 		probeService = new ProbeService(event.getServer());
 		if (Boolean.getBoolean("mechagent.experimentalRecipeIntelligence")) recipeIndex = new RuntimeRecipeIndex(event.getServer());
+		if (ExecutionEvidenceHandlers.enabled() && "detected".equals(dev.mcpfabric.adapters.CreateAdapterProvider.status(McpFabric.platform())))
+			executionEvidence = new ExecutionEvidenceService();
 	}
 
 	private static void onServerStopping(ServerStoppingEvent event) {
+		if (executionEvidence != null) { executionEvidence.close(); executionEvidence = null; }
 		if (probeService != null) { probeService.close(); probeService = null; }
 		if (recipeIndex != null) { recipeIndex.close(); recipeIndex = null; }
 		McpFabric.onServerStopping(event.getServer());
@@ -71,6 +77,7 @@ public final class NeoForgeEntrypoint {
 	private static void onServerTick(ServerTickEvent.Post event) {
 		if (probeService != null) probeService.tick(System.nanoTime());
 		if (recipeIndex != null) recipeIndex.tick();
+		if (executionEvidence != null) executionEvidence.expire(System.nanoTime());
 		McpFabric.onServerTick(event.getServer());
 	}
 	private static void onDatapackSync(net.neoforged.neoforge.event.OnDatapackSyncEvent event) {
@@ -83,17 +90,29 @@ public final class NeoForgeEntrypoint {
 
 	private static void onChunkUnloaded(ChunkEvent.Unload event) {
 		if (!(event.getLevel() instanceof ServerLevel level)) return;
-		var service=probeService; if(service==null)return;
-		var pos=event.getChunk().getPos();
-		if(level.getServer().isSameThread())service.chunkUnloaded(level,pos.x,pos.z);
-		else level.getServer().execute(()->{if(probeService==service)service.chunkUnloaded(level,pos.x,pos.z);});
+		var service = probeService;
+		var evidence = executionEvidence;
+		if (service == null && evidence == null) return;
+		var pos = event.getChunk().getPos();
+		Runnable retire = () -> {
+			if (probeService == service && service != null) service.chunkUnloaded(level, pos.x, pos.z);
+			if (executionEvidence == evidence && evidence != null) evidence.unload(level.dimension().location().toString(), pos.x, pos.z);
+		};
+		if (level.getServer().isSameThread()) retire.run();
+		else level.getServer().execute(retire);
 	}
 
 	private static void onLevelUnloaded(LevelEvent.Unload event) {
 		if (!(event.getLevel() instanceof ServerLevel level)) return;
-		var service=probeService; if(service==null)return;
-		if(level.getServer().isSameThread())service.worldUnloaded(level);
-		else level.getServer().execute(()->{if(probeService==service)service.worldUnloaded(level);});
+		var service = probeService;
+		var evidence = executionEvidence;
+		if (service == null && evidence == null) return;
+		Runnable retire = () -> {
+			if (probeService == service && service != null) service.worldUnloaded(level);
+			if (executionEvidence == evidence && evidence != null) evidence.unload(level.dimension().location().toString());
+		};
+		if (level.getServer().isSameThread()) retire.run();
+		else level.getServer().execute(retire);
 	}
 
 	private static void onChat(ServerChatEvent event) {

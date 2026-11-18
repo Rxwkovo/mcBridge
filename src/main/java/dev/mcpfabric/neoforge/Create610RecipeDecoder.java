@@ -42,8 +42,12 @@ final class Create610RecipeDecoder {
 	static ProcessRecipe decode(String id, Recipe<?> recipe, String type, String serializer) throws ReflectiveOperationException {
 		if (recipe.getClass().getName().equals(SEQUENCE)) return sequence(id, recipe, type, serializer);
 		var inputs = new ArrayList<ProcessRecipe.Input>(); var unknown = new ArrayList<String>();
-		for (var ingredient : bounded((List<?>) read(recipe, "getIngredients", PROCESS),16))
-			inputs.add(itemInput((Ingredient) ingredient, "ingredient"));
+		for (var entry : bounded((List<?>) read(recipe, "getIngredients", PROCESS),16)) {
+			var ingredient = (Ingredient) entry;
+			inputs.add(itemInput(ingredient, "ingredient"));
+			if (!unknown.contains("component_sensitive_ingredient") && RecipeItemInputs.componentSensitive(ingredient, 0))
+				unknown.add("component_sensitive_ingredient");
+		}
 		for (var ingredient : bounded((List<?>) read(recipe,"getFluidIngredients",PROCESS),16)) {
 			var sized = (SizedFluidIngredient) ingredient;
 			String ic = sized.ingredient().getClass().getName();
@@ -83,7 +87,8 @@ final class Create610RecipeDecoder {
 		return new ProcessRecipe(id,type,serializer,"create-6.0.10", "partial", inputs,outputs,unknown,conditions,List.of());
 	}
 	private static ProcessRecipe sequence(String id, Recipe<?> recipe, String type, String serializer) throws ReflectiveOperationException {
-		var input=itemInput((Ingredient)read(recipe,"getIngredient",SEQUENCE),"assembly_base");
+		var base=(Ingredient)read(recipe,"getIngredient",SEQUENCE);
+		var input=itemInput(base,"assembly_base");
 		var inputs=new ArrayList<ProcessRecipe.Input>();inputs.add(input);
 		int loops=((Number)read(recipe,"getLoops",SEQUENCE)).intValue();
 		if(loops<1||loops>1024)throw new IllegalArgumentException("assembly loop budget");
@@ -108,8 +113,9 @@ final class Create610RecipeDecoder {
 		var pool=bounded((List<?>)field.get(recipe),64);
 		var conditions = Map.of("loops",Integer.toString(loops), "output_probability_model","exclusive_weighted_result_pool",
 			"processing_category",type, "machine_recipe_contract", "create_6.0.10_native");
-		return new ProcessRecipe(id,type,serializer,"create-6.0.10-sequence","partial",inputs,outputs(pool,true),
-			List.of("sequence_tool_reuse_and_remainders", "machine_runtime_conditions", "item_components"),conditions,steps);
+		var unknown = new ArrayList<>(List.of("sequence_tool_reuse_and_remainders", "machine_runtime_conditions", "item_components"));
+		if (RecipeItemInputs.componentSensitive(base, 0)) unknown.add("component_sensitive_ingredient");
+		return new ProcessRecipe(id,type,serializer,"create-6.0.10-sequence","partial",inputs,outputs(pool,true),unknown,conditions,steps);
 	}
 	private static ArrayList<ProcessRecipe.Output> outputs(List<?> pool,boolean weighted) throws ReflectiveOperationException {
 		var outputs=new ArrayList<ProcessRecipe.Output>(); double total=0;

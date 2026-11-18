@@ -7,18 +7,20 @@ import net from 'node:net';
 import { Client } from '../../mcp-server/node_modules/@modelcontextprotocol/sdk/dist/esm/client/index.js';
 import { StdioClientTransport } from '../../mcp-server/node_modules/@modelcontextprotocol/sdk/dist/esm/client/stdio.js';
 import { checkDedicated } from './verify-feasibility.mjs';
+import { checkExecution } from './verify-execution.mjs';
 const noCreate=process.argv.includes('--no-create');
 const fullpack=process.argv.includes('--fullpack');
 const kubejs=process.argv.includes('--kubejs');
 const benchmark=process.argv.includes('--benchmark');
 const large=process.argv.includes('--large');
 const feasibility=process.argv.includes('--feasibility');
+const execution=process.argv.includes('--execution');
 if(noCreate&&fullpack)throw Error('Separate no-Create and fullpack scenarios');
-const repo=process.cwd(), root=path.join(repo,feasibility?(noCreate?'integration-test/v11c-nocreate':'integration-test/v11c-dedicated'):noCreate?'integration-test/v11b-nocreate':fullpack?'integration-test/v11b-fullpack':kubejs?'integration-test/v11b-kubejs':'integration-test/v11b-recipes'), server=path.join(root,'server');
+const repo=process.cwd(), root=path.join(repo,execution?(noCreate?'integration-test/v11d-nocreate':'integration-test/v11d-dedicated'):feasibility?(noCreate?'integration-test/v11c-nocreate':'integration-test/v11c-dedicated'):noCreate?'integration-test/v11b-nocreate':fullpack?'integration-test/v11b-fullpack':kubejs?'integration-test/v11b-kubejs':'integration-test/v11b-recipes'), server=path.join(root,'server');
 await fs.mkdir(path.join(server,'mods'),{recursive:true});await fs.mkdir(path.join(server,'config'),{recursive:true});
 const runId=new Date().toISOString().replace(/\D/g,'').slice(0,14)+'-'+randomBytes(3).toString('hex');
 const results=path.join(root,'runs',runId);await fs.mkdir(results,{recursive:true});
-const token=randomBytes(32).toString('hex'), port=feasibility?(noCreate?25678:25677):kubejs?25672:25671, gamePort=port-100, level='recipe-test-'+runId;
+const token=randomBytes(32).toString('hex'), port=execution?(noCreate?25682:25681):feasibility?(noCreate?25678:25677):kubejs?25672:25671, gamePort=port-100, level='recipe-test-'+runId;
 for(const candidate of [gamePort,port])await new Promise((resolve,reject)=>{const socket=net.createServer();socket.once('error',reject);socket.listen(candidate,'127.0.0.1',()=>socket.close(resolve));});
 const original=path.join(repo,'integration-test/v11a-hardening/server');
 try{await fs.lstat(path.join(server,'libraries'));}catch{await fs.symlink(path.join(original,'libraries'),path.join(server,'libraries'),'junction');}
@@ -52,6 +54,15 @@ const mods={};for(const n of await fs.readdir(path.join(server,'mods')))mods[n]=
 const sources={};for(const directory of ['recipes','neoforge'])for(const n of await fs.readdir(path.join(repo,'src/main/java/dev/mcpfabric',directory))){if(!n.endsWith('.java')||(directory==='neoforge'&&!n.includes('Recipe')&&!n.includes('Entrypoint')))continue;const rel=`src/main/java/dev/mcpfabric/${directory}/${n}`;sources[rel]=createHash('sha256').update(await fs.readFile(path.join(repo,rel))).digest('hex');}
 await fs.writeFile(path.join(server,'eula.txt'),'eula=true\n');
 await fs.writeFile(path.join(server,'server.properties'),`server-ip=127.0.0.1\nserver-port=${gamePort}\nlevel-name=${level}\nonline-mode=false\nview-distance=2\nsimulation-distance=2\nmax-players=1\ngenerate-structures=false\nlevel-type=minecraft:flat\n`);
+if(execution&&!noCreate) {
+ const pack=path.join(server,level,'datapacks/execution-probe');
+ const recipes=path.join(pack,'data/execution_probe/recipe');
+ await fs.mkdir(recipes,{recursive:true});
+ await fs.writeFile(path.join(pack,'pack.mcmeta'),JSON.stringify({pack:{pack_format:48,description:'Isolated component predicate test'}}));
+ await fs.writeFile(path.join(recipes,'damaged_tool.json'),JSON.stringify({type:'create:mixing',
+  ingredients:[{type:'neoforge:components',items:'minecraft:iron_pickaxe',components:{'minecraft:damage':7},strict:false}],
+  results:[{id:'minecraft:diamond',count:1}]}));
+}
 if(large) {
  if(noCreate||fullpack||kubejs)throw Error('Use --large with the native Create fixture');
  const pack=path.join(server,level,'datapacks/index-load');
@@ -66,7 +77,7 @@ const config=JSON.parse(await fs.readFile(path.join(original,'config/mcpfabric.c
 Object.assign(config,{host:'127.0.0.1',port,token:randomBytes(32).toString('hex'),readToken:token,requireAuth:true,enableRegistryRead:true,enableWorldWrite:false,enableCommands:false,enablePlayerControl:false});
 await fs.writeFile(path.join(server,'config/mcpfabric.config.json'),JSON.stringify(config));
 const java=path.join(repo,'.gradle-user/jdks/eclipse_adoptium-21-amd64-windows.2/bin/java.exe');
-let log='',exited=false;const child=spawn(java,[fullpack?'-Xmx6G':'-Xmx2G',`-Xlog:gc:file=../runs/${runId}/gc.log:uptime,level,tags`,'-Dmechagent.experimentalRecipeIntelligence=true',...(feasibility?['-Dmechagent.experimentalProductionFeasibility=true']:[]),'-Duser.home='+server,'@libraries/net/neoforged/neoforge/21.1.248/win_args.txt','nogui'],{cwd:server,windowsHide:true,stdio:['pipe','pipe','pipe']});
+let log='',exited=false;const child=spawn(java,[fullpack?'-Xmx6G':'-Xmx2G',`-Xlog:gc:file=../runs/${runId}/gc.log:uptime,level,tags`,'-Dmechagent.experimentalRecipeIntelligence=true',...(feasibility||execution?['-Dmechagent.experimentalProductionFeasibility=true']:[]),...(execution?['-Dmechagent.experimentalExecutionEvidence=true']:[]),'-Duser.home='+server,'@libraries/net/neoforged/neoforge/21.1.248/win_args.txt','nogui'],{cwd:server,windowsHide:true,stdio:['pipe','pipe','pipe']});
 const done=new Promise((resolve,reject)=>{child.once('error',reject);child.once('exit',(code,signal)=>{exited=true;resolve({code,signal});});});
 for(const stream of [child.stdout,child.stderr])stream.on('data',d=>{log+=d;});
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));let records=[];
@@ -108,7 +119,8 @@ async function measure(epoch) {
 let failure;
 try{
  const initial=await ready();console.log(JSON.stringify({runId,initial}));
- if(feasibility)await checkDedicated({config,token,epoch:initial.epoch,noCreate,results,child,tickSample});
+ if(execution)await checkExecution({config,token,epoch:initial.epoch,noCreate,results,child,tickSample});
+ if(!execution && feasibility)await checkDedicated({config,token,epoch:initial.epoch,noCreate,results,child,tickSample});
  if(benchmark)await measure(initial.epoch);
  if(large) {
   assert.equal(initial.index_status,'ready');assert.equal(initial.active_recipe_count,initial.decoded);assert.ok(initial.decoded>=17000);
@@ -117,7 +129,9 @@ try{
   const next=await rpc('experimental.recipeFind',{epoch:initial.epoch,target,offset:first.result.nextOffset,limit:3});assert.equal(next.ok,true);
   assert.equal(new Set([...first.result.recipes,...next.result.recipes].map(r=>r.id)).size,6);
  }
- if(noCreate) {
+ if(execution) {
+  // The dedicated execution function owns its scenario and MCP checks.
+ } else if(noCreate) {
   assert.equal(initial.decoder_contracts.create_status,'create_not_loaded');
   const recipe=await rpc('experimental.recipeInspect',{epoch:initial.epoch,recipeId:'minecraft:iron_ingot_from_iron_block'});assert.equal(recipe.ok,true);
   assert.ok(recipe.result.recipe.outputs.some(o=>o.resource==='item:minecraft:iron_ingot'&&o.amount===9));
@@ -201,7 +215,7 @@ finally{
  const timer=setTimeout(()=>child.kill(),30000);const outcome=await done;clearTimeout(timer);
  await fs.writeFile(path.join(results,'server.log'),log);
  await fs.writeFile(path.join(results,'rpc.json'),JSON.stringify(records,null,2));
- await fs.writeFile(path.join(results,'manifest.json'),JSON.stringify({runId,level,kubejs,noCreate,fullpack,large,benchmark,feasibility,mods,sources,outcome,failure},null,2));
+ await fs.writeFile(path.join(results,'manifest.json'),JSON.stringify({runId,level,kubejs,noCreate,fullpack,large,benchmark,feasibility,execution,mods,sources,outcome,failure},null,2));
  console.log(JSON.stringify({results,outcome,failure}));
 }
 if(failure)process.exitCode=1;

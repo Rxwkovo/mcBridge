@@ -10,8 +10,9 @@ const launcherRoot = path.resolve('integration-test/production-client');
 const minecraft = path.join(launcherRoot, '.minecraft');
 const source = path.join(minecraft, 'versions/Mechanomania');
 const runId = new Date().toISOString().replace(/\D/g, '').slice(0, 14) + '-' + randomBytes(3).toString('hex');
-const feasibility = process.argv.includes('--feasibility');
-const game = path.resolve(feasibility ? 'integration-test/v11c-fullpack-candidate' : 'integration-test/v11b-fullpack-candidate', runId);
+const execution = process.argv.includes('--execution');
+const feasibility = execution || process.argv.includes('--feasibility');
+const game = path.resolve(execution ? 'integration-test/v11d-fullpack-candidate' : feasibility ? 'integration-test/v11c-fullpack-candidate' : 'integration-test/v11b-fullpack-candidate', runId);
 const modName = 'mechagent-bridge-neoforge-1.0.0.jar';
 const artifact = path.resolve('versions/1.21.1-neoforge/build/libs', modName);
 const java = path.resolve('.gradle-user/jdks/eclipse_adoptium-21-amd64-windows.2/bin/java.exe');
@@ -43,6 +44,7 @@ const inheritedProperties = /^-D(minecraft\.client\.jar|minecraft\.launcher\.(br
 const jvm = ['-Xmx5G', '-Dfile.encoding=UTF-8', '-Dstdout.encoding=UTF-8', '-Dstderr.encoding=UTF-8',
   '-Dmechagent.experimentalRecipeIntelligence=true', '-Djava.library.path=' + path.join(source, 'natives-windows-x86_64')];
 if (feasibility) jvm.push('-Dmechagent.experimentalProductionFeasibility=true');
+if (execution) jvm.push('-Dmechagent.experimentalExecutionEvidence=true');
 for (let i = 0; i < oldJvm.length; i++) {
   if (inheritedValues.has(oldJvm[i])) jvm.push(oldJvm[i], oldJvm[++i]);
   else if (inheritedProperties.test(oldJvm[i])) jvm.push(oldJvm[i]);
@@ -94,7 +96,8 @@ const close = proc => new Promise((resolve, reject) => {
   proc.once('close', (code, signal) => resolve({ code, signal }));
 });
 const clientDone = close(client);
-const verifier = spawn(process.execPath, ['scripts/v11b-recipes/verify-client-live.mjs', '--game-dir=' + game, '--require-complete', feasibility ? '--feasibility' : '--catalog'], { windowsHide: true, stdio: 'inherit' });
+const verifier = spawn(process.execPath, ['scripts/v11b-recipes/verify-client-live.mjs', '--game-dir=' + game, '--require-complete',
+  execution ? '--execution' : feasibility ? '--feasibility' : '--catalog'], { windowsHide: true, stdio: 'inherit' });
 const checkDone = close(verifier);
 const timeout = setTimeout(() => { verifier.kill(); client.kill(); }, 10 * 60 * 1000);
 try {

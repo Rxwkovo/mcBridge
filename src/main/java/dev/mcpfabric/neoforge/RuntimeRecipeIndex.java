@@ -40,6 +40,8 @@ public final class RuntimeRecipeIndex implements AutoCloseable {
 	public void invalidate() {
 		checkThread(); epoch++;
 		graphJobs.invalidate();
+		var evidence = NeoForgeEntrypoint.executionEvidence();
+		if (evidence != null) evidence.close();
 		manager = server.getRecipeManager();
 		if (building != null) building.cancel(true);
 		worker.purge();

@@ -43,14 +43,27 @@ export const EXPERIMENTAL_PRODUCTION_TOOLS: ToolDef[] = [
     positions: z.record(z.string().max(256), worldPosition).optional() }, annotations: READ },
 ];
 
-export function recipeTools(production: boolean): ToolDef[] {
+const executionPosition = z.object({
+  x: z.number().int().min(-30_000_000).max(30_000_000),
+  y: z.number().int().min(-2048).max(2047),
+  z: z.number().int().min(-30_000_000).max(30_000_000),
+});
+export const EXECUTION_EVIDENCE_TOOL: ToolDef = {
+  name: "evaluate_execution_chain", method: "experimental.executionEvidence", title: "Observe native execution evidence",
+  description: "Experimental read-only Mixer and Depot observations, with Press and Deployer clocks when recipe identity is unavailable. Start, sample or cancel an owner-bound lease. Delivery requires an explicit adjacent receiver and audited native evidence.",
+  inputSchema: { epoch: z.string().max(32), mode: z.enum(["start", "sample", "cancel"]), recipeId: z.string().max(256).optional(),
+    position: executionPosition.optional(), receiver: executionPosition.optional(), dimension: z.string().max(256).optional(),
+    handle: z.string().length(43).optional(), eventAfter: z.number().int().nonnegative().optional() }, annotations: READ,
+};
+
+export function recipeTools(production: boolean, execution = false): ToolDef[] {
   if (!production) return EXPERIMENTAL_RECIPE_TOOLS;
   return [...EXPERIMENTAL_RECIPE_TOOLS.map(def => def.method !== "experimental.recipeGraph" ? def : {
     ...def,
     description: def.description + " Start mode supports an opt-in capture budget and root producer offset. Page the captured graph and follow explicit frontier resources for separate subgraphs.",
     inputSchema: { ...def.inputSchema, captureRoutes: z.number().int().min(1).max(2048).optional(),
       producerOffset: z.number().int().min(0).max(32768).optional() },
-  }), ...EXPERIMENTAL_PRODUCTION_TOOLS];
+  }), ...EXPERIMENTAL_PRODUCTION_TOOLS, ...(execution ? [EXECUTION_EVIDENCE_TOOL] : [])];
 }
 /** Changes the world or inventories in a way that cannot simply be undone; repeating it acts again. */
 export const WRITE: ToolAnnotations = { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false };

@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 // Runs against the compiled server: npm run build first (npm test does).
 import { AGENT_TOOLS } from "../dist/agent/tools.js";
 import { SCRIPT_TOOLS } from "../dist/script/tools.js";
-import { TOOLS, recipeTools, EXPERIMENTAL_PRODUCTION_TOOLS } from "../dist/tools.js";
+import { TOOLS, recipeTools, EXPERIMENTAL_PRODUCTION_TOOLS, EXECUTION_EVIDENCE_TOOL } from "../dist/tools.js";
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
@@ -93,6 +93,16 @@ test("every tool states all four MCP hints, consistently", () => {
   for (const name of ["run_script", "run_skill"]) {
     assert.deepEqual(SCRIPT_TOOLS.find((tool) => tool.name === name).annotations, run.annotations, `${name} hints`);
   }
+});
+
+test("execution evidence is an independently gated read-only world tool", () => {
+  const evidence = EXECUTION_EVIDENCE_TOOL;
+  assert.ok(registeredMethods().has(evidence.method));
+  assert.ok(recipeTools(true, true).includes(evidence));
+  assert.ok(!recipeTools(true).includes(evidence));
+  assert.ok(!recipeTools(false, true).includes(evidence));
+  assert.ok(!TOOLS.includes(evidence));
+  assert.equal(evidence.annotations.readOnlyHint, true);
 });
 
 test("tool names are unique across the bridge, agent and script tools", () => {

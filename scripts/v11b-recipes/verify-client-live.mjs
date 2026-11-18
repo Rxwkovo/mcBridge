@@ -11,12 +11,13 @@ const relative=path.relative(path.resolve('integration-test'),await fs.realpath(
 if(!relative||relative.startsWith('..')||path.isAbsolute(relative))throw Error('Expected an isolated integration-test game directory');
 const config=JSON.parse((await fs.readFile(path.join(game,'config/mcpfabric.config.json'),'utf8')).replace(/^\uFEFF/,''));
 if(config.host!=='127.0.0.1'||!config.requireAuth||!config.readToken||config.enableWorldWrite||config.enableCommands||config.enablePlayerControl)throw Error('Unsafe isolated client configuration');
-const feasibility=process.argv.includes('--feasibility');
-const results=path.resolve(feasibility?'integration-test/v11c-client/runs':'integration-test/v11b-client/runs',new Date().toISOString().replace(/\D/g,'').slice(0,14)+'-'+randomBytes(3).toString('hex'));await fs.mkdir(results,{recursive:true});
+const execution=process.argv.includes('--execution');
+const feasibility=execution||process.argv.includes('--feasibility');
+const results=path.resolve(execution?'integration-test/v11d-client/runs':feasibility?'integration-test/v11c-client/runs':'integration-test/v11b-client/runs',new Date().toISOString().replace(/\D/g,'').slice(0,14)+'-'+randomBytes(3).toString('hex'));await fs.mkdir(results,{recursive:true});
 const requireComplete=process.argv.includes('--require-complete');
 const scanCatalog=process.argv.includes('--catalog');
 const client=new Client({name:'v11b-readonly-acceptance',version:'1'});
-const transport=new StdioClientTransport({command:process.execPath,args:[path.resolve('mcp-server/dist/index.js')],env:{...process.env,MCPFABRIC_URL:`http://127.0.0.1:${config.port}`,MCPFABRIC_TOKEN:config.readToken,MCPFABRIC_TOOLSETS:'world,readonly',MECHAGENT_EXPERIMENTAL_RECIPES:'true',MECHAGENT_EXPERIMENTAL_PRODUCTION:String(feasibility)},stderr:'ignore'});
+const transport=new StdioClientTransport({command:process.execPath,args:[path.resolve('mcp-server/dist/index.js')],env:{...process.env,MCPFABRIC_URL:`http://127.0.0.1:${config.port}`,MCPFABRIC_TOKEN:config.readToken,MCPFABRIC_TOOLSETS:'world,readonly',MECHAGENT_EXPERIMENTAL_RECIPES:'true',MECHAGENT_EXPERIMENTAL_PRODUCTION:String(feasibility),MECHAGENT_EXPERIMENTAL_EXECUTION:String(execution)},stderr:'ignore'});
 let records=[],failure;
 async function call(name,args={}){const start=performance.now();const response=await client.callTool({name,arguments:args});records.push({name,args,ms:performance.now()-start,response});await fs.writeFile(path.join(results,'mcp.json'),JSON.stringify(records,null,2));return response;}
 try {
@@ -46,6 +47,20 @@ try {
   await call('inspect_process_recipe',{epoch:cap.epoch,recipeId});
  }
  const graph=await call('query_recipe_graph',{epoch:cap.epoch,target:'item:create:precision_mechanism',depth:6,maxRoutes:128});assert.ok(!graph.isError);
+ if(execution) {
+  assert.ok(tools.tools.some(t=>t.name==='evaluate_execution_chain'));
+  for(const recipeId of ['create:filling/honey_bottle','create:mechanical_crafting/crushing_wheel']) {
+   const view=await call('evaluate_execution_chain',{epoch:cap.epoch,mode:'start',recipeId,position:{x:-448,y:78,z:30}});
+   assert.equal(view.structuredContent?.status,'unsupported_recipe_contract');
+  }
+  const press='create:pressing/iron_ingot';
+  const start=await call('evaluate_execution_chain',{epoch:cap.epoch,mode:'start',recipeId:press,position:{x:-448,y:78,z:30}});
+  assert.equal(start.structuredContent?.status,'watching');
+  const sample=await call('evaluate_execution_chain',{epoch:cap.epoch,mode:'sample',handle:start.structuredContent.handle});
+  assert.equal(sample.structuredContent?.evidence?.clock?.unit,'press_cycle_units');
+  assert.equal(sample.structuredContent.evidence.processing,'unknown');
+  await call('evaluate_execution_chain',{epoch:cap.epoch,mode:'cancel',handle:start.structuredContent.handle});
+ }
  if(feasibility) {
   const checkedCall=async (name,args)=>{const result=await call(name,args);assert.ok(!result.isError,JSON.stringify(result));return result.structuredContent;};
   const precision=await checkPrecision(checkedCall,cap.epoch,true);
