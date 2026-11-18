@@ -9,6 +9,7 @@ const config=JSON.parse((await fs.readFile(path.join(game,'config/mcpfabric.conf
 if(config.host!=='127.0.0.1'||!config.requireAuth||!config.readToken||config.enableWorldWrite||config.enableCommands||config.enablePlayerControl)throw Error('Unsafe isolated client configuration');
 const results=path.resolve('integration-test/v11b-client/runs',new Date().toISOString().replace(/\D/g,'').slice(0,14)+'-'+randomBytes(3).toString('hex'));await fs.mkdir(results,{recursive:true});
 const requireComplete=process.argv.includes('--require-complete');
+const scanCatalog=process.argv.includes('--catalog');
 const client=new Client({name:'v11b-readonly-acceptance',version:'1'});
 const transport=new StdioClientTransport({command:process.execPath,args:[path.resolve('mcp-server/dist/index.js')],env:{...process.env,MCPFABRIC_URL:`http://127.0.0.1:${config.port}`,MCPFABRIC_TOKEN:config.readToken,MCPFABRIC_TOOLSETS:'world,readonly',MECHAGENT_EXPERIMENTAL_RECIPES:'true'},stderr:'ignore'});
 let records=[],failure;
@@ -24,6 +25,13 @@ try {
  const compressed=await call('inspect_process_recipe',{epoch:cap.epoch,recipeId:'create_compressed:mechanism'});
  assert.ok(!compressed.isError,'Create Compressed dismantling recipe must exist on the active server');
  assert.ok(compressed.structuredContent.recipe.outputs.some(output=>output.resource==='item:create:precision_mechanism'&&output.amount===9));
+ const compression=await call('inspect_process_recipe',{epoch:cap.epoch,recipeId:'create_compressed:mechanism_block'});
+ assert.ok(!compression.isError);assert.equal(compression.structuredContent.recipe.inputs.filter(i=>i.alternatives.includes('item:create:precision_mechanism')).reduce((sum,i)=>sum+i.amount,0),9);
+ const brass=await call('inspect_process_recipe',{epoch:cap.epoch,recipeId:'kubejs:sequenced_assembly/precision_mechanism'});
+ assert.ok(!brass.isError);
+ assert.ok(brass.structuredContent.recipe.inputs.some(i=>i.alternatives.includes('item:create:precision_mechanism')));
+ assert.ok(brass.structuredContent.recipe.outputs.some(o=>o.resource==='item:createages:brass_machine'));
+ assert.ok(!brass.structuredContent.recipe.outputs.some(o=>o.resource==='item:create:precision_mechanism'));
  if(requireComplete) {
   assert.equal(cap.index_status,'ready');assert.equal(cap.decoded,cap.active_recipe_count);
   assert.ok(found.structuredContent.recipes.some(recipe=>recipe.id==='create_compressed:mechanism'),'complete reverse index must include dismantling');
@@ -33,9 +41,25 @@ try {
   await call('inspect_process_recipe',{epoch:cap.epoch,recipeId});
  }
  const graph=await call('query_recipe_graph',{epoch:cap.epoch,target:'item:create:precision_mechanism',depth:6,maxRoutes:128});assert.ok(!graph.isError);
+ if(scanCatalog) {
+  const activeIds=new Set();let offset=0;
+  for(let page=0;page<656;page++) {
+   const view=await client.callTool({name:'get_runtime_catalog',arguments:{kind:'recipe_ids',offset,limit:100}});
+   assert.ok(!view.isError);const data=view.structuredContent;
+   assert.ok(!data.truncatedAtOffsetLimit);
+   for(const id of data.ids){assert.ok(!activeIds.has(id),'live recipe ID pages repeated an entry');activeIds.add(id);}
+   if(data.nextOffset==null)break;
+   assert.ok(data.nextOffset>offset);offset=data.nextOffset;
+   await new Promise(resolve=>setTimeout(resolve,50));
+  }
+  const end=await call('get_recipe_decoder_capabilities');assert.equal(end.structuredContent.epoch,cap.epoch);
+  assert.ok(activeIds.has('create_compressed:mechanism'));
+  if(requireComplete)assert.equal(activeIds.size,cap.active_recipe_count);
+  await fs.writeFile(path.join(results,'catalog.json'),JSON.stringify({epoch:cap.epoch,activeCount:activeIds.size,indexedCount:cap.decoded,ids:[...activeIds].sort()},null,2));
+ }
 }catch(error){failure={name:error.name,message:error.message};console.error(error.message);}
 finally {
  await client.close();const mods={};for(const name of await fs.readdir(path.join(game,'mods')))if(name.endsWith('.jar'))mods[name]=createHash('sha256').update(await fs.readFile(path.join(game,'mods',name))).digest('hex');
- await fs.writeFile(path.join(results,'manifest.json'),JSON.stringify({mods,failure,readOnly:true,requireComplete,gameDirectory:'integration-test/production-client/.minecraft/versions/Mechanomania'},null,2));console.log(JSON.stringify({results,failure}));
+ await fs.writeFile(path.join(results,'manifest.json'),JSON.stringify({mods,failure,readOnly:true,requireComplete,scanCatalog,gameDirectory:'integration-test/production-client/.minecraft/versions/Mechanomania'},null,2));console.log(JSON.stringify({results,failure}));
 }
 if(failure)process.exitCode=1;
