@@ -33,7 +33,27 @@ class MaterialProvenanceTest {
 		assertEquals(1L, first.nextAfter());
 		log.append(3, "transfer", "rejected", 1, 2, brass, 2, 0, null, null, "test");
 		assertEquals("unknown", log.ancestry(receipt).status());
-		assertTrue(log.page(1, 2, 1).truncated());
+		assertFalse(log.page(1, 2, 1).truncated());
+		assertEquals(java.util.List.of(new MaterialProvenance.Gap(1, 1)), log.page(0, 2, 1).coverage().gaps());
 		assertEquals(java.util.List.of(receipt), log.page(1, 2, 1).events());
+	}
+
+	@Test void positionalGapsAndIndependentNativeProofAreSeparatedFromPathCoverage() {
+		var log = new MaterialProvenance.Ledger(8);
+		var produced = log.append(1, "produced", "committed", 0, -1, brass, 2, 2, null, "local", "test");
+		log.omitted();
+		var receipt = log.append(2, "transfer", "committed", 0, 1, brass, 2, 2, produced.sequence(), "local", "test");
+		log.append(3, "transfer", "partial", 1, 2, brass, 2, 1, null, null, "test");
+		log.omitted();
+		log.omitted();
+		var tail = log.append(4, "transfer", "committed", 1, 3, brass, 1, 1, null, null, "test");
+		assertEquals("independent_native_identity", log.ancestry(receipt).dependencyCoverage());
+		assertTrue(log.ancestry(receipt).incompleteHistory());
+		assertEquals("missing_events_can_affect_ancestry", log.ancestry(tail).dependencyCoverage());
+		var path = log.path(java.util.List.of(0, 1, 2), tail.sequence());
+		assertEquals("all_legs_observed", path.status());
+		assertEquals("unknown", path.lotContinuity());
+		assertEquals(java.util.List.of(new MaterialProvenance.Gap(2, 2), new MaterialProvenance.Gap(5, 6)), path.coverage().gaps());
+		assertEquals(3, path.coverage().missingEvents());
 	}
 }

@@ -14,11 +14,16 @@ public final class MaterialPlanner {
 		return selection == null ? "input:" + resource : "recipe:" + selection.recipe().id();
 	}
 	public static Plan plan(ProductionGraph graph,String target,long quantity,Map<String,String> routes,Map<String,String> alternatives) {
+		return plan(graph, target, quantity, routes, alternatives, () -> false);
+	}
+	public static Plan plan(ProductionGraph graph,String target,long quantity,Map<String,String> routes,Map<String,String> alternatives,
+			java.util.function.BooleanSupplier stop) {
 		if(quantity<1||quantity>1_000_000_000L||routes.size()>256||alternatives.size()>1024)throw new IllegalArgumentException("material budget");
 		var selected=new TreeMap<String,Selected>();var unresolved=new TreeMap<String,String>();
 		var external=new TreeSet<String>();
 		var pending=new ArrayDeque<String>();pending.add(target);var visited=new HashSet<String>();
 		while(!pending.isEmpty()) {
+			if (stop.getAsBoolean()) { unresolved.put(target, "cancelled_or_deadline"); break; }
 			String resource=pending.removeFirst();if(!visited.add(resource))continue;
 			if(visited.size()>256){unresolved.put(resource,"node_budget");break;}
 			String wanted=routes.get(resource);
@@ -69,6 +74,7 @@ public final class MaterialPlanner {
 		var coproducts=new TreeMap<String,Long>();var recipeBatches=new TreeMap<String,Long>();
 		try {
 			while(!queue.isEmpty()) {
+				if (stop.getAsBoolean()) { unresolved.put(target, "cancelled_or_deadline"); break; }
 				var group=groups.get(queue.removeFirst());processed++;
 				String first=group.getFirst();var s=selected.get(first);
 				if(s==null){
@@ -98,7 +104,7 @@ public final class MaterialPlanner {
 				}
 			}
 		}catch(ArithmeticException error){unresolved.put(target,"numeric_overflow");}
-		if(processed<indegree.size())unresolved.put(target,"cycle_or_incomplete_graph");
+		if(processed<indegree.size())unresolved.putIfAbsent(target,"cycle_or_incomplete_graph");
 		return new Plan(unresolved.isEmpty()?"metadata_plan":"incomplete",Map.copyOf(raw),Map.copyOf(batches),Map.copyOf(surplus),Map.copyOf(unresolved),
 			"Conditional on decoded metadata. Shared deterministic outputs of the same selected recipe share its batches. Unselected co-products are reported without consumption credit. Remainders and tool wear require separate semantics.",
 			Map.copyOf(coproducts),Collections.unmodifiableSet(external),Map.copyOf(recipeBatches));

@@ -115,6 +115,16 @@ test("material provenance requires every experimental layer and uses read-only R
   assert.equal(tool.annotations.readOnlyHint, true);
 });
 
+test("factory plans and fluid closure have independent experimental gates", () => {
+  assert.ok(!recipeTools(true, true, true).some(t => t.name === "create_factory_plan"));
+  const planner = recipeTools(true, false, false, false, true).find(t => t.name === "create_factory_plan");
+  assert.ok(registeredMethods().has(planner.method));
+  assert.equal(planner.annotations.readOnlyHint, true);
+  assert.ok(!recipeTools(false, true, true, true, true).includes(planner));
+  assert.ok(!recipeTools(true, true, true).find(t => t.name === "trace_material_provenance").inputSchema.fluidId);
+  assert.ok(recipeTools(true, true, true, true).find(t => t.name === "trace_material_provenance").inputSchema.fluidId);
+});
+
 test("tool names are unique across the bridge, agent and script tools", () => {
   const names = [...TOOLS, ...AGENT_TOOLS, ...SCRIPT_TOOLS].map((tool) => tool.name);
   assert.equal(new Set(names).size, names.length);

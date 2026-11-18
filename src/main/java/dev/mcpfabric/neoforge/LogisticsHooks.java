@@ -6,8 +6,10 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.neoforged.neoforge.fluids.FluidStack;
 
 /** Samples only existing native calls; wrappers retain their arguments, return values and exceptions. */
 public final class LogisticsHooks {
@@ -15,6 +17,25 @@ public final class LogisticsHooks {
 	public record Attempt(ServerLevel level, BlockPos from, BlockPos to, BlockEntity receiver,
 			MaterialProvenance.Resource resource, int offered, long stockBefore, ItemStack buffer) {}
 	public record Pickup(Attempt transfer, BlockEntity source, long sourceStock) {}
+	public record FluidFill(ServerLevel level, MaterialProvenance.Resource resource, int offered,
+			List<LogisticsService.FluidTarget> targets) {}
+
+	public static FluidFill beforeFluidFill(Level world, Object handler, FluidStack stack) {
+		var service = NeoForgeEntrypoint.logistics();
+		if (service == null || !service.active() || !(world instanceof ServerLevel level)
+				|| !level.getServer().isSameThread() || stack.isEmpty() || !stack.getComponentsPatch().isEmpty()) return null;
+		var id = net.minecraft.core.registries.BuiltInRegistries.FLUID.getKey(stack.getFluid());
+		if (id == null) return null;
+		var resource = new MaterialProvenance.Resource("fluid", id.toString(), "native_default_unpatched", "mB");
+		var targets = service.fluidTargets(level, handler, resource);
+		return targets.isEmpty() ? null : new FluidFill(level, resource, stack.getAmount(), targets);
+	}
+
+	public static void afterFluidFill(FluidFill sample, int filled) {
+		if (sample == null || filled < 0 || filled > sample.offered) return;
+		var service = NeoForgeEntrypoint.logistics();
+		for (var target : sample.targets) service.fluidFilled(sample.level, target, sample.resource, sample.offered, filled);
+	}
 
 	private static ServerLevel scoped(BlockEntity from) {
 		var service = NeoForgeEntrypoint.logistics();
@@ -55,6 +76,15 @@ public final class LogisticsHooks {
 	}
 
 	public static void inserted(Attempt attempt, ItemStack remainder, String convention) {
+		inserted(attempt, remainder, convention, null);
+	}
+
+	public static void beltDelivered(Attempt attempt, ItemStack remainder) {
+		if (attempt != null) inserted(attempt, remainder,
+			"Create BeltFunnelInteractionHandler actual insert return and receiving stock", attempt.from.above());
+	}
+
+	private static void inserted(Attempt attempt, ItemStack remainder, String convention, BlockPos via) {
 		if (attempt == null) return;
 		if (!remainder.isEmpty() && !attempt.resource.equals(LogisticsNative.resource(remainder))) return;
 		int moved = attempt.offered - remainder.getCount();
@@ -64,7 +94,7 @@ public final class LogisticsHooks {
 		Long after = LogisticsNative.stock(receiver, attempt.resource);
 		if (after != null && after - attempt.stockBefore == moved)
 			NeoForgeEntrypoint.logistics().transfer(attempt.level, attempt.from, attempt.to, attempt.resource,
-				attempt.offered, moved, attempt.buffer, convention);
+				attempt.offered, moved, attempt.buffer, convention, via);
 	}
 
 	/** In the regular-chute direct handoff branch the native call transfers the whole buffer. */
@@ -133,6 +163,25 @@ public final class LogisticsHooks {
 			if (!owner.getDeclaringClass().getName().equals("com.simibubi.create.foundation.blockEntity.behaviour.BlockEntityBehaviour")
 					|| owner.get(nativeInput) != belt) return null;
 			return new Attempt(level, funnel.getBlockPos(), target, belt, resource, offered.getCount(), 0, null);
+		} catch (ReflectiveOperationException ignored) { return null; }
+	}
+
+	public static Attempt beltDelivery(Object manipulation, ItemStack offered) {
+		var service = NeoForgeEntrypoint.logistics();
+		if (service == null || !service.active() || offered.isEmpty() || !manipulation.getClass().getName().equals(
+				"com.simibubi.create.foundation.blockEntity.behaviour.inventory.InvManipulationBehaviour")) return null;
+		try {
+			var owner = manipulation.getClass().getField("blockEntity").get(manipulation);
+			if (!(owner instanceof BlockEntity funnel) || !ExecutionNative.exact(funnel, LogisticsNative.FUNNEL)) return null;
+			var level = scoped(funnel);
+			if (level == null || !funnel.getBlockState().hasProperty(BlockStateProperties.HORIZONTAL_FACING)) return null;
+			var side = funnel.getBlockState().getValue(BlockStateProperties.HORIZONTAL_FACING);
+			var belt = funnel.getBlockPos().below();
+			var target = funnel.getBlockPos().relative(side.getOpposite());
+			var resource = LogisticsNative.resource(offered);
+			if (resource == null || !service.resources(level, List.of(belt, funnel.getBlockPos(), target)).contains(resource)
+					|| !ExecutionNative.exact(ExecutionNative.loadedEntity(level, belt), LogisticsNative.BELT)) return null;
+			return before(level, belt, target, offered, null);
 		} catch (ReflectiveOperationException ignored) { return null; }
 	}
 

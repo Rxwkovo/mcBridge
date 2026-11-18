@@ -5,20 +5,22 @@ import { createHash, randomBytes } from 'node:crypto';
 import { Client } from '../../mcp-server/node_modules/@modelcontextprotocol/sdk/dist/esm/client/index.js';
 import { StdioClientTransport } from '../../mcp-server/node_modules/@modelcontextprotocol/sdk/dist/esm/client/stdio.js';
 import { checkPrecision } from './verify-feasibility.mjs';
+import { checkPlanner } from './verify-planner.mjs';
 const gameArg=process.argv.find(arg=>arg.startsWith('--game-dir='));
 const game=path.resolve(gameArg?.slice('--game-dir='.length)??'integration-test/production-client/.minecraft/versions/Mechanomania');
 const relative=path.relative(path.resolve('integration-test'),await fs.realpath(game));
 if(!relative||relative.startsWith('..')||path.isAbsolute(relative))throw Error('Expected an isolated integration-test game directory');
 const config=JSON.parse((await fs.readFile(path.join(game,'config/mcpfabric.config.json'),'utf8')).replace(/^\uFEFF/,''));
 if(config.host!=='127.0.0.1'||!config.requireAuth||!config.readToken||config.enableWorldWrite||config.enableCommands||config.enablePlayerControl)throw Error('Unsafe isolated client configuration');
-const provenance=process.argv.includes('--provenance');
+const planner=process.argv.includes('--planner');
+const provenance=planner||process.argv.includes('--provenance');
 const execution=provenance||process.argv.includes('--execution');
 const feasibility=execution||process.argv.includes('--feasibility');
-const results=path.resolve(provenance?'integration-test/v11e-client/runs':execution?'integration-test/v11d-client/runs':feasibility?'integration-test/v11c-client/runs':'integration-test/v11b-client/runs',new Date().toISOString().replace(/\D/g,'').slice(0,14)+'-'+randomBytes(3).toString('hex'));await fs.mkdir(results,{recursive:true});
+const results=path.resolve(planner?'integration-test/v11f-client/runs':provenance?'integration-test/v11e-client/runs':execution?'integration-test/v11d-client/runs':feasibility?'integration-test/v11c-client/runs':'integration-test/v11b-client/runs',new Date().toISOString().replace(/\D/g,'').slice(0,14)+'-'+randomBytes(3).toString('hex'));await fs.mkdir(results,{recursive:true});
 const requireComplete=process.argv.includes('--require-complete');
 const scanCatalog=process.argv.includes('--catalog');
 const client=new Client({name:'v11b-readonly-acceptance',version:'1'});
-const transport=new StdioClientTransport({command:process.execPath,args:[path.resolve('mcp-server/dist/index.js')],env:{...process.env,MCPFABRIC_URL:`http://127.0.0.1:${config.port}`,MCPFABRIC_TOKEN:config.readToken,MCPFABRIC_TOOLSETS:'world,readonly',MECHAGENT_EXPERIMENTAL_RECIPES:'true',MECHAGENT_EXPERIMENTAL_PRODUCTION:String(feasibility),MECHAGENT_EXPERIMENTAL_EXECUTION:String(execution),MECHAGENT_EXPERIMENTAL_PROVENANCE:String(provenance)},stderr:'ignore'});
+const transport=new StdioClientTransport({command:process.execPath,args:[path.resolve('mcp-server/dist/index.js')],env:{...process.env,MCPFABRIC_URL:`http://127.0.0.1:${config.port}`,MCPFABRIC_TOKEN:config.readToken,MCPFABRIC_TOOLSETS:'world,readonly',MECHAGENT_EXPERIMENTAL_RECIPES:'true',MECHAGENT_EXPERIMENTAL_PRODUCTION:String(feasibility),MECHAGENT_EXPERIMENTAL_EXECUTION:String(execution),MECHAGENT_EXPERIMENTAL_PROVENANCE:String(provenance),MECHAGENT_EXPERIMENTAL_LOGISTICS_CLOSURE:String(planner),MECHAGENT_EXPERIMENTAL_FACTORY_PLANNER:String(planner)},stderr:'ignore'});
 let records=[],failure;
 async function call(name,args={}){const start=performance.now();const response=await client.callTool({name,arguments:args});records.push({name,args,ms:performance.now()-start,response});await fs.writeFile(path.join(results,'mcp.json'),JSON.stringify(records,null,2));return response;}
 async function budgetedCall(name,args){
@@ -35,6 +37,7 @@ try {
  let cap;
  for(let i=0;i<600;i++){const r=await call('get_recipe_decoder_capabilities');if(!r.isError&&['ready','partial','truncated'].includes(r.structuredContent?.index_status)){cap=r.structuredContent;break;}await new Promise(resolve=>setTimeout(resolve,1000));}
  assert.ok(cap,'integrated world index did not become ready');
+ if(planner)await checkPlanner({config,token:config.readToken,epoch:cap.epoch,results,fullpack:true,client});
  await call('get_status');await call('get_environment_capabilities');
  const found=await call('find_production_recipes',{epoch:cap.epoch,target:'item:create:precision_mechanism'});assert.ok(!found.isError);assert.ok(found.structuredContent.total>0);
  const compressed=await call('inspect_process_recipe',{epoch:cap.epoch,recipeId:'create_compressed:mechanism'});

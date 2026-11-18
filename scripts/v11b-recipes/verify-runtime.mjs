@@ -9,6 +9,8 @@ import { StdioClientTransport } from '../../mcp-server/node_modules/@modelcontex
 import { checkDedicated } from './verify-feasibility.mjs';
 import { checkExecution } from './verify-execution.mjs';
 import { checkProvenance } from './verify-provenance.mjs';
+import { checkPlanner } from './verify-planner.mjs';
+import { buildLeaseFixture } from './fixture/build-lease-fixture.mjs';
 const noCreate=process.argv.includes('--no-create');
 const fullpack=process.argv.includes('--fullpack');
 const kubejs=process.argv.includes('--kubejs');
@@ -16,13 +18,16 @@ const benchmark=process.argv.includes('--benchmark');
 const large=process.argv.includes('--large');
 const feasibility=process.argv.includes('--feasibility');
 const execution=process.argv.includes('--execution');
-const provenance=process.argv.includes('--provenance');
+const closure=process.argv.includes('--closure');
+const soak=closure&&process.argv.includes('--soak')&&!noCreate;
+const planner=closure||process.argv.includes('--planner');
+const provenance=closure||process.argv.includes('--provenance');
 if(noCreate&&fullpack)throw Error('Separate no-Create and fullpack scenarios');
-const repo=process.cwd(), root=path.join(repo,provenance?(noCreate?'integration-test/v11e-nocreate':'integration-test/v11e-dedicated'):execution?(noCreate?'integration-test/v11d-nocreate':'integration-test/v11d-dedicated'):feasibility?(noCreate?'integration-test/v11c-nocreate':'integration-test/v11c-dedicated'):noCreate?'integration-test/v11b-nocreate':fullpack?'integration-test/v11b-fullpack':kubejs?'integration-test/v11b-kubejs':'integration-test/v11b-recipes'), server=path.join(root,'server');
+const repo=process.cwd(), root=path.join(repo,planner?(noCreate?'integration-test/v11f-nocreate':closure?'integration-test/v11f-dedicated':'integration-test/v11f-planner'):provenance?(noCreate?'integration-test/v11e-nocreate':'integration-test/v11e-dedicated'):execution?(noCreate?'integration-test/v11d-nocreate':'integration-test/v11d-dedicated'):feasibility?(noCreate?'integration-test/v11c-nocreate':'integration-test/v11c-dedicated'):noCreate?'integration-test/v11b-nocreate':fullpack?'integration-test/v11b-fullpack':kubejs?'integration-test/v11b-kubejs':'integration-test/v11b-recipes'), server=path.join(root,'server');
 await fs.mkdir(path.join(server,'mods'),{recursive:true});await fs.mkdir(path.join(server,'config'),{recursive:true});
 const runId=new Date().toISOString().replace(/\D/g,'').slice(0,14)+'-'+randomBytes(3).toString('hex');
 const results=path.join(root,'runs',runId);await fs.mkdir(results,{recursive:true});
-const token=randomBytes(32).toString('hex'), port=provenance?(noCreate?25684:25683):execution?(noCreate?25682:25681):feasibility?(noCreate?25678:25677):kubejs?25672:25671, gamePort=port-100, level='recipe-test-'+runId;
+const token=randomBytes(32).toString('hex'), port=planner?(noCreate?25690:closure?25689:25691):provenance?(noCreate?25684:25683):execution?(noCreate?25682:25681):feasibility?(noCreate?25678:25677):kubejs?25672:25671, gamePort=port-100, level='recipe-test-'+runId;
 for(const candidate of [gamePort,port])await new Promise((resolve,reject)=>{const socket=net.createServer();socket.once('error',reject);socket.listen(candidate,'127.0.0.1',()=>socket.close(resolve));});
 const original=path.join(repo,'integration-test/v11a-hardening/server');
 try{await fs.lstat(path.join(server,'libraries'));}catch{await fs.symlink(path.join(original,'libraries'),path.join(server,'libraries'),'junction');}
@@ -52,6 +57,12 @@ ServerEvents.modifyRecipeResult('probe:never_run', event => { console.log('PROBE
 if(!noCreate&&!fullpack)for(const name of await fs.readdir(path.join(original,'mods')))if(name.endsWith('.jar')&&!name.includes('poc-experimental'))await fs.copyFile(path.join(original,'mods',name),path.join(server,'mods',name));
 const jar=path.join(repo,'versions/1.21.1-neoforge/build/libs/mechagent-bridge-neoforge-1.0.0.jar');
 await fs.copyFile(jar,path.join(server,'mods/bridge-experiment.jar'));
+const java=path.join(repo,'.gradle-user/jdks/eclipse_adoptium-21-amd64-windows.2/bin/java.exe');
+const leaseIntent=soak?path.join(results,'lease-intent.txt'):null;
+if(soak) {
+ await fs.writeFile(leaseIntent,'restore\n');
+ await buildLeaseFixture({repo,java,original,server,results,jar});
+} else if (closure) await fs.rm(path.join(server,'mods/mechagent-f-lease-fixture.jar'),{force:true});
 const mods={};for(const n of await fs.readdir(path.join(server,'mods')))mods[n]=createHash('sha256').update(await fs.readFile(path.join(server,'mods',n))).digest('hex');
 const sources={};for(const directory of ['recipes','neoforge'])for(const n of await fs.readdir(path.join(repo,'src/main/java/dev/mcpfabric',directory))){if(!n.endsWith('.java')||(directory==='neoforge'&&!n.includes('Recipe')&&!n.includes('Entrypoint')))continue;const rel=`src/main/java/dev/mcpfabric/${directory}/${n}`;sources[rel]=createHash('sha256').update(await fs.readFile(path.join(repo,rel))).digest('hex');}
 await fs.writeFile(path.join(server,'eula.txt'),'eula=true\n');
@@ -78,8 +89,7 @@ if(large) {
 const config=JSON.parse(await fs.readFile(path.join(original,'config/mcpfabric.config.json'),'utf8'));
 Object.assign(config,{host:'127.0.0.1',port,token:randomBytes(32).toString('hex'),readToken:token,requireAuth:true,enableRegistryRead:true,enableWorldWrite:false,enableCommands:false,enablePlayerControl:false});
 await fs.writeFile(path.join(server,'config/mcpfabric.config.json'),JSON.stringify(config));
-const java=path.join(repo,'.gradle-user/jdks/eclipse_adoptium-21-amd64-windows.2/bin/java.exe');
-let log='',exited=false;const child=spawn(java,[fullpack?'-Xmx6G':'-Xmx2G',`-Xlog:gc:file=../runs/${runId}/gc.log:uptime,level,tags`,'-Dmechagent.experimentalRecipeIntelligence=true',...(feasibility||execution||provenance?['-Dmechagent.experimentalProductionFeasibility=true']:[]),...(execution||provenance?['-Dmechagent.experimentalExecutionEvidence=true']:[]),...(provenance?['-Dmechagent.experimentalMaterialProvenance=true']:[]),'-Duser.home='+server,'@libraries/net/neoforged/neoforge/21.1.248/win_args.txt','nogui'],{cwd:server,windowsHide:true,stdio:['pipe','pipe','pipe']});
+let log='',exited=false;const child=spawn(java,[fullpack?'-Xmx6G':'-Xmx2G',`-Xlog:gc:file=../runs/${runId}/gc.log:uptime,level,tags`,'-Dmechagent.experimentalRecipeIntelligence=true',...(feasibility||execution||provenance||planner?['-Dmechagent.experimentalProductionFeasibility=true']:[]),...(execution||provenance?['-Dmechagent.experimentalExecutionEvidence=true']:[]),...(provenance?['-Dmechagent.experimentalMaterialProvenance=true']:[]),...(closure?['-Dmechagent.experimentalLogisticsClosure=true']:[]),...(planner?['-Dmechagent.experimentalFactoryPlanner=true']:[]),...(leaseIntent?['-Dmechagent.fixture.leaseIntent='+leaseIntent]:[]),'-Duser.home='+server,'@libraries/net/neoforged/neoforge/21.1.248/win_args.txt','nogui'],{cwd:server,windowsHide:true,stdio:['pipe','pipe','pipe']});
 const done=new Promise((resolve,reject)=>{child.once('error',reject);child.once('exit',(code,signal)=>{exited=true;resolve({code,signal});});});
 for(const stream of [child.stdout,child.stderr])stream.on('data',d=>{log+=d;});
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));let records=[];
@@ -121,7 +131,8 @@ async function measure(epoch) {
 let failure;
 try{
  const initial=await ready();console.log(JSON.stringify({runId,initial}));
- if(provenance)await checkProvenance({config,token,epoch:initial.epoch,noCreate,results,child,tickSample});
+ if(planner)await checkPlanner({config,token,epoch:initial.epoch,noCreate,results});
+ if(provenance)await checkProvenance({config,token,epoch:initial.epoch,noCreate,results,child,tickSample,closure,leaseIntent});
  if(!provenance&&execution)await checkExecution({config,token,epoch:initial.epoch,noCreate,results,child,tickSample});
  if(!execution && feasibility)await checkDedicated({config,token,epoch:initial.epoch,noCreate,results,child,tickSample});
  if(benchmark)await measure(initial.epoch);
@@ -132,7 +143,7 @@ try{
   const next=await rpc('experimental.recipeFind',{epoch:initial.epoch,target,offset:first.result.nextOffset,limit:3});assert.equal(next.ok,true);
   assert.equal(new Set([...first.result.recipes,...next.result.recipes].map(r=>r.id)).size,6);
  }
- if(execution||provenance) {
+ if(execution||provenance||planner) {
   // The dedicated execution function owns its scenario and MCP checks.
  } else if(noCreate) {
   assert.equal(initial.decoder_contracts.create_status,'create_not_loaded');

@@ -69,6 +69,15 @@ final class LogisticsNative {
 	}
 
 	static Long stock(BlockEntity entity, MaterialProvenance.Resource resource) {
+		if (resource.kind().equals("fluid")) {
+			var tank = tank(entity);
+			if (tank == null) return null;
+			var fluid = tank.getFluid();
+			if (fluid.isEmpty()) return 0L;
+			var id = net.minecraft.core.registries.BuiltInRegistries.FLUID.getKey(fluid.getFluid());
+			if (id == null || !id.toString().equals(resource.id())) return 0L;
+			return fluid.getComponentsPatch().isEmpty() ? (long) fluid.getAmount() : null;
+		}
 		try {
 			if (ExecutionNative.exact(entity, ExecutionNative.DEPOT)) {
 				var held = ExecutionNative.depotStack(entity);
@@ -166,12 +175,27 @@ final class LogisticsNative {
 		} catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) { return Map.of("status", "unknown"); }
 	}
 
-	static Map<String, Object> fluidStock(BlockEntity entity) {
-		if (!ExecutionNative.exact(entity, ExecutionNative.ROOT + "fluids.tank.FluidTankBlockEntity")) return Map.of();
+	private static boolean nativeTank(BlockEntity entity) {
+		return ExecutionNative.exact(entity, ExecutionNative.ROOT + "fluids.tank.FluidTankBlockEntity");
+	}
+
+	static FluidTank tank(BlockEntity entity) {
+		if (!nativeTank(entity)) return null;
 		try {
 			var type = entity.getClass();
-			if (!Boolean.TRUE.equals(type.getMethod("isController").invoke(entity))) return Map.of("status", "shared_member_not_counted");
-			if (type.getMethod("getTankInventory").invoke(entity) instanceof FluidTank tank) {
+			if (Boolean.TRUE.equals(type.getMethod("isController").invoke(entity))
+					&& type.getMethod("getTankInventory").invoke(entity) instanceof FluidTank tank
+					&& tank.getClass().getName().equals("com.simibubi.create.foundation.fluid.SmartFluidTank")) return tank;
+		} catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {}
+		return null;
+	}
+
+	static Map<String, Object> fluidStock(BlockEntity entity) {
+		if (!nativeTank(entity)) return Map.of();
+		try {
+			if (!Boolean.TRUE.equals(entity.getClass().getMethod("isController").invoke(entity))) return Map.of("status", "shared_member_not_counted");
+			var tank = tank(entity);
+			if (tank != null) {
 				var fluid = tank.getFluid();
 				if (fluid.isEmpty()) return Map.of("status", "empty", "amount", 0, "unit", "mB");
 				var id = net.minecraft.core.registries.BuiltInRegistries.FLUID.getKey(fluid.getFluid()).toString();

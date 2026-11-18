@@ -18,6 +18,7 @@ import net.minecraft.resources.ResourceLocation;
 final class LogisticsHandlers {
 	private static final Gson JSON = new Gson();
 	static boolean enabled() { return ExecutionEvidenceHandlers.enabled() && Boolean.getBoolean("mechagent.experimentalMaterialProvenance"); }
+	static boolean closureEnabled() { return enabled() && Boolean.getBoolean("mechagent.experimentalLogisticsClosure"); }
 	private LogisticsHandlers() {}
 
 	static void register(RpcRouter router, Supplier<RuntimeRecipeIndex> indices) {
@@ -38,7 +39,9 @@ final class LogisticsHandlers {
 			String owner = ctx.credentialId();
 			if (mode.equals("start")) {
 				String dimension = ctx.optString("dimension", "");
-				String resource = ctx.getString("itemId");
+				boolean fluid = ctx.has("fluidId");
+				if (fluid && (!closureEnabled() || ctx.has("itemId"))) throw RpcException.badRequest("Choose exactly one supported resource.");
+				String resource = ctx.getString(fluid ? "fluidId" : "itemId");
 				var id = resource.length() <= 256 ? ResourceLocation.tryParse(resource) : null;
 				if (dimension.length() > 256 || id == null) throw RpcException.badRequest("Invalid dimension or item identifier.");
 				var positions = new ArrayList<BlockPos>();
@@ -59,7 +62,7 @@ final class LogisticsHandlers {
 				if (!budget.mayStart(tick)) { body.addProperty("status", "budget_exhausted"); return body; }
 				long started = System.nanoTime();
 				try {
-					var watch = new LogisticsService.Watch(owner, level, positions, id.toString());
+					var watch = new LogisticsService.Watch(owner, level, positions, id.toString(), fluid);
 					var handle = service.create(watch, now);
 					if (handle == null) throw new RpcException("quota_exceeded", "Logistics lease quota exhausted.");
 					body.addProperty("handle", handle);
@@ -85,8 +88,21 @@ final class LogisticsHandlers {
 			if (!budget.mayStart(tick)) { body.addProperty("status", "budget_exhausted"); return body; }
 			long started = System.nanoTime();
 			try {
+				var path = new ArrayList<Integer>();
+				if (ctx.has("path")) {
+					var value = ctx.params().get("path");
+					if (!closureEnabled() || !value.isJsonArray() || value.getAsJsonArray().size() < 2 || value.getAsJsonArray().size() > 12)
+						throw new IllegalArgumentException("path length");
+					for (var node : value.getAsJsonArray()) {
+						if (!node.isJsonPrimitive() || !node.getAsJsonPrimitive().isNumber()
+								|| node.getAsDouble() != node.getAsInt() || node.getAsInt() < 0
+								|| node.getAsInt() >= watch.nodes.size() || path.contains(node.getAsInt()))
+							throw new IllegalArgumentException("path node");
+						path.add(node.getAsInt());
+					}
+				}
 				body.add("evidence", JSON.toJsonTree(service.show(watch, level, ctx.optLong("after", 0),
-					ctx.optLong("untilSequence", watch.ledger.latest()), ctx.optInt("limit", 16))));
+					ctx.optLong("untilSequence", watch.ledger.latest()), ctx.optInt("limit", 16), path)));
 				body.addProperty("status", "sampled");
 				body.addProperty("observationNanos", System.nanoTime() - started);
 			} catch (IllegalArgumentException error) { throw RpcException.badRequest("Invalid event pagination."); }

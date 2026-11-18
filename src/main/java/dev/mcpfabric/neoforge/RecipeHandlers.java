@@ -90,14 +90,14 @@ final class RecipeHandlers {
 			o.add("index",onServer(ctx,service,index->{if(index.current(e)!=graph)throw new RpcException("stale_epoch","Recipes changed during query.");return envelope(index);}));return o;
 		});
 	}
-	private static Map<String,String> selections(RpcContext ctx,String key,int limit) throws RpcException {
+	static Map<String,String> selections(RpcContext ctx,String key,int limit) throws RpcException {
 		if(!ctx.has(key))return Map.of();var object=ctx.getObject(key);if(object.size()>limit)throw RpcException.badRequest("Too many selections.");
 		var result=new TreeMap<String,String>();for(var entry:object.entrySet()) {
 			if(entry.getKey().length()>512||!entry.getValue().isJsonPrimitive()||!entry.getValue().getAsJsonPrimitive().isString()||entry.getValue().getAsString().length()>512)throw RpcException.badRequest("Invalid selection.");
 			result.put(entry.getKey(),entry.getValue().getAsString());
 		}return Map.copyOf(result);
 	}
-	private static String resource(RpcContext ctx) throws RpcException {
+	static String resource(RpcContext ctx) throws RpcException {
 		String target=ctx.getString("target");int split=target.indexOf(':');
 		if(target.length()>270||split<0||!(target.startsWith("item:")||target.startsWith("fluid:"))||ResourceLocation.tryParse(target.substring(split+1))==null)
 			throw RpcException.badRequest("Use item:namespace:id or fluid:namespace:id.");

@@ -47,11 +47,12 @@ final class LogisticsService implements AutoCloseable {
 		int lastTick = Integer.MIN_VALUE, perTick;
 		long hookNanos, hookCalls, maxHookNanos;
 
-		Watch(String owner, ServerLevel level, List<BlockPos> positions, String resourceId) {
+		Watch(String owner, ServerLevel level, List<BlockPos> positions, String resourceId, boolean fluid) {
 			this.owner = owner;
 			dimension = Levels.dimensionId(level);
 			openedTick = level.getGameTime();
-			resource = new MaterialProvenance.Resource("item", resourceId, "native_default_unpatched", "items");
+			resource = new MaterialProvenance.Resource(fluid ? "fluid" : "item", resourceId, "native_default_unpatched",
+				fluid ? "mB" : "items");
 			var endpoints = new ArrayList<Endpoint>();
 			var lookup = new HashMap<BlockPos, Integer>();
 			for (var pos : positions) {
@@ -134,10 +135,14 @@ final class LogisticsService implements AutoCloseable {
 	}
 
 	List<MaterialProvenance.Resource> resources(ServerLevel level, BlockPos a, BlockPos b) {
+		return resources(level, List.of(a, b));
+	}
+
+	List<MaterialProvenance.Resource> resources(ServerLevel level, List<BlockPos> positions) {
 		var matches = new java.util.LinkedHashSet<MaterialProvenance.Resource>();
 		String dimension = Levels.dimensionId(level);
 		tasks.visit(w -> {
-			if (w.dimension.equals(dimension) && w.indices.containsKey(a) && w.indices.containsKey(b) && w.authorized())
+			if (w.dimension.equals(dimension) && positions.stream().allMatch(w.indices::containsKey) && w.authorized())
 				matches.add(w.resource);
 		});
 		return List.copyOf(matches);
@@ -162,20 +167,54 @@ final class LogisticsService implements AutoCloseable {
 
 	void transfer(ServerLevel level, BlockPos from, BlockPos to, MaterialProvenance.Resource resource,
 			int offered, int moved, ItemStack originalBuffer, String source) {
+		transfer(level, from, to, resource, offered, moved, originalBuffer, source, null);
+	}
+
+	void transfer(ServerLevel level, BlockPos from, BlockPos to, MaterialProvenance.Resource resource,
+			int offered, int moved, ItemStack originalBuffer, String source, BlockPos via) {
 		long start = System.nanoTime();
 		tasks.visit(w -> {
 			Integer a = w.indices.get(from), b = w.indices.get(to);
 			if (a == null || b == null || a.equals(b) || !w.dimension.equals(Levels.dimensionId(level))
 					|| !w.resource.equals(resource) || !w.authorized() || !w.nodes.get(a).same(level)
-					|| !w.nodes.get(b).same(level) || !w.acceptsEvent(level)) return;
+					|| !w.nodes.get(b).same(level) || via != null && (!w.indices.containsKey(via)
+						|| !w.nodes.get(w.indices.get(via)).same(level)) || !w.acceptsEvent(level)) return;
 			var origin = moved == 0 || originalBuffer == null ? null : w.origins.stream().filter(o ->
 				o.source == a && o.stack.get() == originalBuffer && o.remaining[0] == offered).findFirst().orElse(null);
 			if (origin != null) origin.remaining[0] -= moved;
 			String outcome = moved == 0 ? "rejected" : moved == offered ? "committed" : "partial";
 			w.ledger.append(level.getGameTime(), "transfer", outcome, a, b, resource, offered, moved,
-				origin == null ? null : origin.sequence, origin == null ? null : origin.batch, source);
+				origin == null ? null : origin.sequence, origin == null ? null : origin.batch, source, via == null ? null : w.indices.get(via));
 			measure(w, start);
 		});
+	}
+
+	record FluidTarget(Watch watch, int node, BlockEntity entity, long previous) {}
+	List<FluidTarget> fluidTargets(ServerLevel level, Object nativeHandler, MaterialProvenance.Resource resource) {
+		var found = new ArrayList<FluidTarget>();
+		String dimension = Levels.dimensionId(level);
+		tasks.visit(w -> {
+			if (!w.resource.equals(resource) || !w.dimension.equals(dimension) || !w.authorized()) return;
+			for (int i = 0; i < w.nodes.size(); i++) {
+				var endpoint = w.nodes.get(i);
+				var entity = endpoint.entity.get();
+				if (LogisticsNative.tank(entity) != nativeHandler || !endpoint.same(level)) continue;
+				Long before = LogisticsNative.stock(entity, resource);
+				if (before != null) found.add(new FluidTarget(w, i, entity, before));
+			}
+		});
+		return found;
+	}
+
+	void fluidFilled(ServerLevel level, FluidTarget target, MaterialProvenance.Resource resource, int offered, int committed) {
+		long start = System.nanoTime();
+		var watch = target.watch;
+		if (!watch.authorized() || !watch.nodes.get(target.node).same(level)) return;
+		Long after = LogisticsNative.stock(target.entity, resource);
+		if (after == null || after - target.previous != committed || !watch.acceptsEvent(level)) return;
+		watch.ledger.append(level.getGameTime(), "transfer", committed == offered ? "committed" : committed == 0 ? "rejected" : "partial",
+			-1, target.node, resource, offered, committed, null, null, "Create FluidNetwork EXECUTE fill and same-call controller stock");
+		measure(watch, start);
 	}
 
 	private static void measure(Watch watch, long start) {
@@ -185,7 +224,7 @@ final class LogisticsService implements AutoCloseable {
 		watch.maxHookNanos = Math.max(watch.maxHookNanos, elapsed);
 	}
 
-	Map<String, Object> show(Watch w, ServerLevel level, long after, long until, int size) {
+	Map<String, Object> show(Watch w, ServerLevel level, long after, long until, int size, List<Integer> path) {
 		var page = w.ledger.page(after, until, size);
 		var ancestry = new LinkedHashMap<Long, MaterialProvenance.Ancestry>();
 		for (var event : page.events()) if (event.kind().equals("transfer") && event.committed() > 0)
@@ -205,9 +244,13 @@ final class LogisticsService implements AutoCloseable {
 		result.put("topologyFreshness", "opening_tick_only; motion_can_change_without_a_block_replacement");
 		result.put("delivery", page.events().stream().anyMatch(e -> e.kind().equals("transfer") && e.committed() > 0) ? "delivery_confirmed_on_listed_edges" : "unknown");
 		result.put("balances", balances);
-		result.put("balanceScope", "depot_main_slot_chute_buffer_and_plain_barrel_since_open; residual_includes_unobserved_flows");
+		result.put("balanceCoverage", w.ledger.coverage(0, w.ledger.latest()));
+		result.put("balanceScope", w.resource.kind().equals("fluid") ? "native_controller_tanks_since_open; source_not_instrumented"
+			: "depot_main_slot_chute_buffer_and_plain_barrel_since_open; residual_includes_unobserved_flows");
+		if (!path.isEmpty()) result.put("path", w.ledger.path(path, until));
 		result.put("filtering", "plain_brass_funnel_item_rule_at_opening; custom_and_quantity_admission_unknown");
-		result.put("coverage", "audited_native_calls_for_unpatched_items_only; unobserved_paths_and_components_remain_unknown");
+		result.put("coverage", w.resource.kind().equals("fluid")
+			? "audited_native_controller_receipt; upstream_unknown" : "audited_native_calls_for_unpatched_items_only; unobserved_paths_and_components_remain_unknown");
 		result.put("metrics", Map.of("eventGaps", w.ledger.gaps(), "publishedSequence", w.ledger.latest(),
 			"correlationRecords", w.origins.size(), "hookCalls", w.hookCalls, "hookNanos", w.hookNanos, "maxHookNanos", w.maxHookNanos));
 		return result;

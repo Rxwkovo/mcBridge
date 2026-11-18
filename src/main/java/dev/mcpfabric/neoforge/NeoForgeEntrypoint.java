@@ -42,6 +42,7 @@ public final class NeoForgeEntrypoint {
 			FeasibilityHandlers.register(McpFabric.router(), () -> recipeIndex);
 		if (ExecutionEvidenceHandlers.enabled()) ExecutionEvidenceHandlers.register(McpFabric.router(), () -> recipeIndex);
 		if (LogisticsHandlers.enabled()) LogisticsHandlers.register(McpFabric.router(), () -> recipeIndex);
+		if (FactoryPlanHandlers.enabled()) FactoryPlanHandlers.register(McpFabric.router(), () -> recipeIndex);
 
 		IEventBus bus = NeoForge.EVENT_BUS;
 		bus.addListener(NeoForgeEntrypoint::onServerStarted);

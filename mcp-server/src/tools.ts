@@ -66,7 +66,26 @@ export const MATERIAL_PROVENANCE_TOOL: ToolDef = {
     limit: z.number().int().min(1).max(32).optional() }, annotations: READ,
 };
 
-export function recipeTools(production: boolean, execution = false, provenance = false): ToolDef[] {
+const FACTORY_PLAN_TOOL: ToolDef = {
+  name: "create_factory_plan", method: "experimental.factoryPlan", title: "Generate evidence-constrained factory candidates",
+  description: "Experimental read-only planning from live recipe metadata. Start, read or cancel a bounded plan job. Evaluates candidate route constraints and leaves working capacity and physical layout for explicit verification.",
+  inputSchema: { epoch: z.string().max(32), mode: z.enum(["start", "read", "cancel"]), planId: z.string().length(43).optional(),
+    target: z.string().max(270).optional(), quantity: z.number().int().min(1).max(1_000_000_000).optional(),
+    per: z.enum(["second", "minute", "hour"]).optional(), depth: z.number().int().min(0).max(12).optional(),
+    graphLimit: z.number().int().min(1).max(96).optional(), candidateLimit: z.number().int().min(1).max(4).optional(),
+    producerOffset: z.number().int().min(0).max(32768).optional(),
+    routes: z.record(z.string().max(512), z.string().max(512)).optional(),
+    alternatives: z.record(z.string().max(512), z.string().max(512)).optional(),
+    initialMaterials: z.record(z.string().max(270), z.number().int().min(0).max(1_000_000_000)).optional(),
+    preferMachines: z.array(z.string().regex(/^[a-z0-9_]{1,64}$/)).max(24).optional(),
+    forbidMachines: z.array(z.string().regex(/^[a-z0-9_]{1,64}$/)).max(24).optional(),
+    powerBudgetSu: z.number().min(0).max(1_000_000_000).optional(),
+    area: z.object({ dimension: z.string().max(256), minimum: executionPosition, maximum: executionPosition }).optional() },
+  annotations: READ,
+};
+
+export function recipeTools(production: boolean, execution = false, provenance = false,
+  closure = false, planner = false): ToolDef[] {
   if (!production) return EXPERIMENTAL_RECIPE_TOOLS;
   return [...EXPERIMENTAL_RECIPE_TOOLS.map(def => def.method !== "experimental.recipeGraph" ? def : {
     ...def,
@@ -74,7 +93,12 @@ export function recipeTools(production: boolean, execution = false, provenance =
     inputSchema: { ...def.inputSchema, captureRoutes: z.number().int().min(1).max(2048).optional(),
       producerOffset: z.number().int().min(0).max(32768).optional() },
   }), ...EXPERIMENTAL_PRODUCTION_TOOLS, ...(execution ? [EXECUTION_EVIDENCE_TOOL] : []),
-    ...(execution && provenance ? [MATERIAL_PROVENANCE_TOOL] : [])];
+    ...(execution && provenance ? [closure ? {
+      ...MATERIAL_PROVENANCE_TOOL,
+      description: MATERIAL_PROVENANCE_TOOL.description + " Optional fluidId observes audited native tank receipts. Path legs and lot continuity are reported independently.",
+      inputSchema: { ...MATERIAL_PROVENANCE_TOOL.inputSchema, fluidId: z.string().max(256).optional(),
+        path: z.array(z.number().int().min(0).max(23)).min(2).max(12).optional() },
+    } : MATERIAL_PROVENANCE_TOOL] : []), ...(planner ? [FACTORY_PLAN_TOOL] : [])];
 }
 /** Changes the world or inventories in a way that cannot simply be undone; repeating it acts again. */
 export const WRITE: ToolAnnotations = { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false };

@@ -9,14 +9,15 @@ const brass = 'create:mixing/brass_ingot';
 const precision = 'create:sequenced_assembly/precision_mechanism';
 const precisionItem = 'item:create:precision_mechanism';
 
-export async function connect(config, token, execution = false, provenance = false) {
+export async function connect(config, token, execution = false, provenance = false, closure = false, planner = false) {
 	const mcp = new Client({ name: 'v11c-acceptance', version: '1' });
 	await mcp.connect(new StdioClientTransport({
 		command: process.execPath,
 		args: [path.resolve('mcp-server/dist/index.js')],
 		env: { ...process.env, MCPFABRIC_URL: 'http://127.0.0.1:' + config.port, MCPFABRIC_TOKEN: token,
 			MCPFABRIC_TOOLSETS: 'world,readonly', MECHAGENT_EXPERIMENTAL_RECIPES: 'true', MECHAGENT_EXPERIMENTAL_PRODUCTION: 'true',
-			MECHAGENT_EXPERIMENTAL_EXECUTION: String(execution), MECHAGENT_EXPERIMENTAL_PROVENANCE: String(provenance) },
+			MECHAGENT_EXPERIMENTAL_EXECUTION: String(execution), MECHAGENT_EXPERIMENTAL_PROVENANCE: String(provenance),
+			MECHAGENT_EXPERIMENTAL_LOGISTICS_CLOSURE: String(closure), MECHAGENT_EXPERIMENTAL_FACTORY_PLANNER: String(planner) },
 		stderr: 'ignore',
 	}));
 	return mcp;

@@ -8,6 +8,10 @@ The v1.1-D experiment adds `evaluate_execution_chain`. In addition to the recipe
 
 The v1.1-E NeoForge experiment adds `trace_material_provenance`. In addition to the B–D switches, enable `-Dmechagent.experimentalMaterialProvenance=true` and `MECHAGENT_EXPERIMENTAL_PROVENANCE=true`. It observes named positions on Create 6.0.10 under a short-lived read lease. Direct receipt, candidate origin, opening topology and local stock balance have separate evidence. See the [v1.1-E report](docs/research/v1.1e-material-provenance-logistics-report.md) for the supported native boundaries and measured coverage.
 
+The v1.1-F logistics experiment extends that tool with audited Belt-to-Funnel storage receipts, native controller-tank receipt, sequence gap ranges and explicit path-leg evidence. Enable `-Dmechagent.experimentalLogisticsClosure=true` and `MECHAGENT_EXPERIMENTAL_LOGISTICS_CLOSURE=true` in addition to the B–E switches for path and fluid inputs. See the [logistics report](docs/research/v1.1f-logistics-closure-report.md).
+
+Factory Planner v0 is separately enabled with the B/C switches, `-Dmechagent.experimentalFactoryPlanner=true` and `MECHAGENT_EXPERIMENTAL_FACTORY_PLANNER=true`. Use `create_factory_plan` to start, read and cancel a candidate plan job built from live recipe metadata. Capacity and physical layout require independent checks. See the [planner report](docs/research/factory-planner-v0-report.md).
+
 MechAgent Bridge connects a local MCP client to Minecraft so it can inspect a Create factory, follow production, and make bounded changes in a work area you authorize. The project derives from [MCP Fabric](https://github.com/denfry/mcpfabric). It keeps the original MIT license, copyright and internal `mcpfabric` mod ID for compatibility.
 
 [GitHub Release v1.0.0](https://github.com/Rxwkovo/mcBridge/releases/tag/v1.0.0) · [NeoForge JAR](https://github.com/Rxwkovo/mcBridge/releases/download/v1.0.0/mechagent-bridge-neoforge-1.0.0.jar) · [MCP server ZIP](https://github.com/Rxwkovo/mcBridge/releases/download/v1.0.0/mechagent-bridge-mcp-server-1.0.0.zip) · [SHA-256](https://github.com/Rxwkovo/mcBridge/releases/download/v1.0.0/SHA256SUMS.txt)

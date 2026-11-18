@@ -1,6 +1,7 @@
 package dev.mcpfabric.neoforge;
 
 import dev.mcpfabric.recipes.ProcessRecipe;
+import dev.mcpfabric.recipes.FactoryPlanJobs;
 import dev.mcpfabric.recipes.ProductionGraph;
 import dev.mcpfabric.recipes.RecipeGraphJobs;
 import dev.mcpfabric.bridge.RpcException;
@@ -17,6 +18,7 @@ public final class RuntimeRecipeIndex implements AutoCloseable {
 	static final long MAX_METADATA_BYTES = 64L * 1024 * 1024;
 	private final MinecraftServer server;
 	private final RecipeGraphJobs graphJobs = new RecipeGraphJobs();
+	private final FactoryPlanJobs plans = FactoryPlanHandlers.enabled() ? new FactoryPlanJobs() : null;
 	private final TickBudget directReadBudget = new TickBudget(2, 2_000_000L);
 	private final TickBudget feasibilityBudget = new TickBudget(8, 2_000_000L);
 	private final ThreadPoolExecutor worker = new ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS,
@@ -40,6 +42,7 @@ public final class RuntimeRecipeIndex implements AutoCloseable {
 	public void invalidate() {
 		checkThread(); epoch++;
 		graphJobs.invalidate();
+		if (plans != null) plans.invalidate();
 		var evidence = NeoForgeEntrypoint.executionEvidence();
 		if (evidence != null) evidence.close();
 		var logistics = NeoForgeEntrypoint.logistics();
@@ -54,6 +57,7 @@ public final class RuntimeRecipeIndex implements AutoCloseable {
 	public void tick() {
 		checkThread();
 		graphJobs.expire(System.nanoTime());
+		if (plans != null) plans.expire(System.nanoTime());
 		refreshManager();
 		if (state.equals("cold")) {
 			var recipes = server.getRecipeManager().getRecipes();
@@ -91,6 +95,7 @@ public final class RuntimeRecipeIndex implements AutoCloseable {
 	public long epoch() { checkThread(); return epoch; }
 	void refreshManager() { checkThread(); if (manager != server.getRecipeManager()) invalidate(); }
 	public RecipeGraphJobs jobs() {checkThread();return graphJobs;}
+	FactoryPlanJobs plans() {checkThread();return plans;}
 	TickBudget feasibilityBudget() {checkThread();return feasibilityBudget;}
 	public String state() { checkThread(); return state; }
 	public int decoded() { checkThread(); return rows == null ? 0 : rows.size(); }
@@ -123,5 +128,5 @@ public final class RuntimeRecipeIndex implements AutoCloseable {
 		checkThread(); return requestedEpoch == epoch ? ready : null;
 	}
 	private void checkThread() { if (!server.isSameThread()) throw new IllegalStateException("server thread required"); }
-	@Override public void close() { checkThread(); invalidate(); graphJobs.close(); worker.shutdownNow(); state = "closed"; }
+	@Override public void close() { checkThread(); invalidate(); graphJobs.close(); if (plans != null) plans.close(); worker.shutdownNow(); state = "closed"; }
 }
