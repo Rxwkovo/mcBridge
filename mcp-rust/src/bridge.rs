@@ -32,8 +32,8 @@ struct Discovery {
 #[derive(Debug)]
 pub struct BridgeError {
     pub code: String,
-    message: String,
-    data: Option<Value>,
+    pub(crate) message: String,
+    pub(crate) data: Option<Value>,
 }
 
 impl fmt::Display for BridgeError {

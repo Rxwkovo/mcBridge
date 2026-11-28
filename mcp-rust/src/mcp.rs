@@ -1,28 +1,35 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
-    sync::Arc,
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+    },
     time::Duration,
 };
 
 use anyhow::{Context, Result, bail};
+use futures_util::FutureExt;
 use rmcp::{
     ErrorData, RoleServer, ServerHandler,
     model::{
         CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, Implementation,
-        ListResourcesResult, ListToolsResult, PaginatedRequestParams, ProtocolVersion,
-        ReadResourceRequestParams, ReadResourceResponse, ServerCapabilities, ServerConfig, Tool,
+        InitializeRequestParams, InitializeResult, ListResourcesResult, ListToolsResult,
+        PaginatedRequestParams, ProtocolVersion, ReadResourceRequestParams, ReadResourceResponse,
+        ReadResourceResult, Resource, ResourceContents, ServerCapabilities, ServerConfig, Tool,
     },
     service::{NotificationContext, RequestContext},
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
-use tokio::sync::{Mutex, Semaphore};
+use tokio::sync::Mutex;
+use tokio_util::sync::CancellationToken;
 
 use crate::{
+    agent::{Runtime, dashboard, tools as agent},
     bridge::{Bridge, BridgeError},
     channel::{self, Channel},
-    legacy::Legacy,
     monitor::Factory,
+    script::{HostError, ScriptHost},
 };
 
 #[derive(Deserialize)]
@@ -47,7 +54,28 @@ struct Export {
     tools: Vec<Definition>,
     experiments: BTreeMap<String, Vec<usize>>,
     variants: Vec<Definition>,
-    legacy_tools: Vec<String>,
+    agent_instructions: String,
+    script_instructions: String,
+    extensions: Vec<LocalDefinition>,
+    dashboard_resource: Resource,
+}
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum LocalTool {
+    Agent,
+    Script,
+    Dashboard,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct LocalDefinition {
+    #[serde(rename = "type")]
+    kind: LocalTool,
+    #[serde(default)]
+    needs_runtime: bool,
+    tool: Tool,
 }
 
 struct Checked {
@@ -57,13 +85,19 @@ struct Checked {
 }
 
 pub struct Catalogue {
-    entries: BTreeMap<String, Checked>,
+    entries: BTreeMap<String, Arc<Checked>>,
     order: Vec<Tool>,
     instructions: String,
     untrusted_notice: String,
     world: bool,
-    legacy_tools: Vec<String>,
-    legacy_http_session: Arc<Semaphore>,
+    local_entries: BTreeMap<String, (LocalTool, jsonschema::Validator, Value)>,
+    local_tools: Vec<Tool>,
+    scriptable: BTreeMap<String, Arc<Checked>>,
+    script_helpers: Vec<String>,
+    agent_enabled: bool,
+    scripts_enabled: bool,
+    dashboard_enabled: bool,
+    dashboard_resource: Resource,
 }
 
 impl Catalogue {
@@ -91,7 +125,27 @@ impl Catalogue {
             }
         }
         let is_true = |name: &str| std::env::var(name).as_deref() == Ok("true");
+        let enabled_flag = |name| {
+            !std::env::var(name).is_ok_and(|value| {
+                matches!(
+                    value.to_ascii_lowercase().as_str(),
+                    "0" | "false" | "off" | "no"
+                )
+            })
+        };
+        let agent_enabled = enabled.contains("agent") && enabled_flag("MCPFABRIC_AGENT");
+        let scripts_configured = enabled.contains("script") && enabled_flag("MCPFABRIC_SCRIPTS");
+        let scripts_enabled = scripts_configured && !readonly;
+        let dashboard_enabled = agent_enabled && !readonly;
+        let mut instructions = export.instructions;
+        if agent_enabled {
+            instructions.push_str(&export.agent_instructions);
+        }
+        if scripts_configured {
+            instructions.push_str(&export.script_instructions);
+        }
         let mut definitions = export.tools;
+        let base_count = definitions.len();
         if is_true("MECHAGENT_EXPERIMENTAL_RECIPES") {
             let options = [
                 "PRODUCTION",
@@ -114,38 +168,164 @@ impl Catalogue {
         }
         let mut entries = BTreeMap::new();
         let mut order = Vec::new();
-        for definition in definitions {
+        let mut scriptable = BTreeMap::new();
+        let mut script_helpers = Vec::new();
+        for (index, definition) in definitions.into_iter().enumerate() {
             let read_only_hint = definition
                 .tool
                 .annotations
                 .as_ref()
                 .and_then(|a| a.read_only_hint);
-            if !enabled.contains(&definition.group) || (readonly && read_only_hint != Some(true)) {
+            let served =
+                enabled.contains(&definition.group) && (!readonly || read_only_hint == Some(true));
+            let in_scripts = scripts_enabled
+                && index < base_count
+                && !definition.supervised
+                && !definition.method.starts_with("supervised.");
+            if !served && !in_scripts {
                 continue;
             }
             let schema = Value::Object((*definition.tool.input_schema).clone());
             let validator = jsonschema::validator_for(&schema).map_err(|err| {
                 anyhow::anyhow!("Invalid schema for {}: {err}", definition.tool.name)
             })?;
-            order.push(definition.tool.clone());
-            entries.insert(
-                definition.tool.name.to_string(),
-                Checked {
-                    definition,
-                    validator,
-                    schema,
-                },
-            );
+            let entry = Arc::new(Checked {
+                definition,
+                validator,
+                schema,
+            });
+            let name = entry.definition.tool.name.to_string();
+            if served {
+                order.push(entry.definition.tool.clone());
+                entries.insert(name.clone(), entry.clone());
+            }
+            if in_scripts {
+                script_helpers.push(name.clone());
+                scriptable.insert(name, entry.clone());
+                scriptable.insert(entry.definition.method.clone(), entry);
+            }
+        }
+        let mut local_entries = BTreeMap::new();
+        let mut local_tools = Vec::new();
+        for def in export.extensions {
+            let served = match def.kind {
+                LocalTool::Agent => {
+                    agent_enabled
+                        && (!readonly
+                            || def.tool.annotations.as_ref().and_then(|a| a.read_only_hint)
+                                == Some(true))
+                }
+                LocalTool::Script => scripts_enabled && (!def.needs_runtime || agent_enabled),
+                LocalTool::Dashboard => dashboard_enabled,
+            };
+            if served {
+                let schema = Value::Object((*def.tool.input_schema).clone());
+                let validator = jsonschema::validator_for(&schema).map_err(|err| {
+                    anyhow::anyhow!("Invalid schema for {}: {err}", def.tool.name)
+                })?;
+                local_entries.insert(def.tool.name.to_string(), (def.kind, validator, schema));
+                local_tools.push(def.tool);
+            }
         }
         Ok(Self {
             entries,
             order,
-            instructions: export.instructions,
+            instructions,
             untrusted_notice: export.untrusted_notice,
             world: enabled.contains("world"),
-            legacy_tools: export.legacy_tools,
-            legacy_http_session: Arc::new(Semaphore::new(1)),
+            local_entries,
+            local_tools,
+            scriptable,
+            script_helpers,
+            agent_enabled,
+            scripts_enabled,
+            dashboard_enabled,
+            dashboard_resource: export.dashboard_resource,
         })
+    }
+
+    async fn script_call(
+        &self,
+        bridge: &Bridge,
+        name: &str,
+        mut args: Value,
+    ) -> Result<Value, HostError> {
+        let error = |code: &str, message| HostError {
+            code: code.into(),
+            message,
+            data: None,
+        };
+        if name.starts_with("supervised") {
+            return Err(error(
+                "forbidden",
+                format!(
+                    "{name} is not available to scripts: supervised actions need the supervisor session; use the supervised_* tools"
+                ),
+            ));
+        }
+        let tool = self.scriptable.get(name).ok_or_else(|| error("unknown_method",
+            format!("unknown method \"{name}\": use a bridge tool name (get_self) or its method (player.getState)")))?;
+        let tool_name = &tool.definition.tool.name;
+        if !args.is_object() {
+            return Err(error(
+                "invalid_params",
+                format!("{tool_name} takes an object of parameters"),
+            ));
+        }
+        // Script arguments follow the same schema and strip unknown fields as normal MCP arguments.
+        if let Err(err) = tool.validator.validate(&args) {
+            return Err(error(
+                "invalid_params",
+                format!("invalid parameters for {tool_name}: {err}"),
+            ));
+        }
+        strip_extra(&tool.schema, &mut args);
+        bridge
+            .call(&tool.definition.method, args)
+            .await
+            .map_err(|err| HostError {
+                code: err.code,
+                message: err.message,
+                data: err.data,
+            })
+    }
+}
+
+#[derive(Clone)]
+pub struct Extensions {
+    runtime: Option<Arc<Runtime>>,
+    scripts: Option<Arc<ScriptHost>>,
+}
+
+impl Extensions {
+    pub fn new(bridge: &Bridge, catalogue: &Arc<Catalogue>) -> Self {
+        let runtime = catalogue
+            .agent_enabled
+            .then(|| Runtime::new(bridge.clone(), catalogue.scripts_enabled));
+        let scripts = catalogue.scripts_enabled.then(|| {
+            let invoke = {
+                let cat = catalogue.clone();
+                let bridge = bridge.clone();
+                Arc::new(move |name: String, args| {
+                    let cat = cat.clone();
+                    let bridge = bridge.clone();
+                    async move { cat.script_call(&bridge, &name, args).await }.boxed()
+                })
+            };
+            Arc::new(ScriptHost::new(
+                bridge.clone(),
+                runtime.clone(),
+                catalogue.script_helpers.clone(),
+                invoke,
+            ))
+        });
+        Self { runtime, scripts }
+    }
+
+    fn cancel_script(&self, owner: u64) {
+        if let Some(scripts) = &self.scripts {
+            scripts.cancel_owner(owner);
+        }
     }
 }
 
@@ -273,14 +453,44 @@ pub struct Mcp {
     catalogue: Arc<Catalogue>,
     factory: FactoryAccess,
     supervisor: Arc<Supervisor>,
-    legacy: Option<Legacy>,
+    session: Arc<Session>,
     native_channel: Option<Arc<Channel>>,
+}
+
+struct Session {
+    owner: u64,
+    agent: agent::Session,
+    extensions: Extensions,
+    closed: CancellationToken,
+}
+
+impl Drop for Session {
+    fn drop(&mut self) {
+        self.cancel();
+    }
+}
+
+impl Session {
+    fn cancel(&self) {
+        self.closed.cancel();
+        self.extensions.cancel_script(self.owner);
+        if let Some(rt) = &self.extensions.runtime
+            && let Ok(handle) = tokio::runtime::Handle::try_current()
+        {
+            let jobs = rt.jobs.clone();
+            let owner = self.owner;
+            handle.spawn(async move {
+                jobs.cancel(None, Some(owner)).await;
+            });
+        }
+    }
 }
 
 impl Mcp {
     pub fn new(
         bridge: Bridge,
         catalogue: Arc<Catalogue>,
+        extensions: Extensions,
         factory: FactoryAccess,
         stdio: bool,
     ) -> Self {
@@ -288,27 +498,32 @@ impl Mcp {
             bridge: bridge.clone(),
             grant: Mutex::default(),
         });
-        let legacy = Legacy::from_env(
-            stdio,
-            (!stdio).then(|| catalogue.legacy_http_session.clone()),
-        );
-        let native_channel =
-            (stdio && channel::enabled() && legacy.is_none()).then(|| Arc::new(Channel::default()));
+        static NEXT_OWNER: AtomicU64 = AtomicU64::new(1);
+        let session = Arc::new(Session {
+            owner: NEXT_OWNER.fetch_add(1, Ordering::Relaxed),
+            agent: agent::Session::default(),
+            extensions,
+            closed: CancellationToken::new(),
+        });
+        let native_channel = (stdio && channel::enabled()).then(|| Arc::new(Channel::default()));
         Self {
             bridge,
             catalogue,
             factory,
             supervisor,
-            legacy,
+            session,
             native_channel,
         }
     }
 
     pub async fn close(self) {
-        self.supervisor.close().await;
-        if let Some(legacy) = self.legacy {
-            legacy.close().await;
-        }
+        self.session.closed.cancel();
+        self.session.extensions.cancel_script(self.session.owner);
+        tokio::join!(self.supervisor.close(), async {
+            if let Some(rt) = &self.session.extensions.runtime {
+                rt.jobs.cancel(None, Some(self.session.owner)).await;
+            }
+        });
     }
 }
 
@@ -337,13 +552,13 @@ impl ServerHandler for Mcp {
         info.server_info = Implementation::new("mechagent-bridge", env!("CARGO_PKG_VERSION"));
         info.instructions = Some(self.catalogue.instructions.clone());
         info.protocol_version = ProtocolVersion::V_2025_11_25;
-        if self.legacy.is_some() {
+        if self.catalogue.dashboard_enabled {
             info.capabilities = ServerCapabilities::builder()
                 .enable_tools()
                 .enable_resources()
                 .build();
         }
-        if self.native_channel.is_some() || self.legacy.as_ref().is_some_and(Legacy::channel) {
+        if self.native_channel.is_some() {
             let mut caps = serde_json::to_value(&info.capabilities).expect("server capabilities");
             caps["experimental"] = json!({"claude/channel":{}});
             info.capabilities = serde_json::from_value(caps).expect("channel capability");
@@ -363,58 +578,69 @@ impl ServerHandler for Mcp {
         ])
     }
 
+    async fn initialize(
+        &self,
+        request: InitializeRequestParams,
+        ctx: RequestContext<RoleServer>,
+    ) -> Result<InitializeResult, ErrorData> {
+        let info = self.negotiate_initialize(&request)?;
+        ctx.peer.set_peer_info(request);
+        if let Some(lifetime) = ctx
+            .extensions
+            .get::<axum::http::request::Parts>()
+            .and_then(|parts| parts.extensions.get::<crate::web::HttpSession>())
+        {
+            let lifetime = lifetime.0.clone();
+            let session = Arc::downgrade(&self.session);
+            let closed = self.session.closed.clone();
+            tokio::spawn(async move {
+                tokio::select! {
+                    _ = closed.cancelled() => {}
+                    _ = lifetime.cancelled() => {
+                        if let Some(session) = session.upgrade() {
+                            session.cancel();
+                        }
+                    }
+                }
+            });
+        }
+        Ok(info)
+    }
+
     async fn on_initialized(&self, ctx: NotificationContext<RoleServer>) {
         if let Some(channel) = &self.native_channel {
-            channel.start(self.bridge.clone(), ctx.peer);
-            return;
-        }
-        if let Some(legacy) = &self.legacy
-            && legacy.channel()
-            && let Err(error) = legacy.connect(ctx.peer, &self.catalogue.legacy_tools).await
-        {
-            eprintln!("[mcbridge] legacy channel startup: {error}");
+            let job_events = self
+                .session
+                .extensions
+                .runtime
+                .as_ref()
+                .map(|rt| rt.job_events.subscribe());
+            channel.start(self.bridge.clone(), ctx.peer, job_events);
         }
     }
 
     async fn list_tools(
         &self,
         _request: Option<PaginatedRequestParams>,
-        ctx: RequestContext<RoleServer>,
+        _ctx: RequestContext<RoleServer>,
     ) -> Result<ListToolsResult, ErrorData> {
         let mut tools = self.catalogue.order.clone();
         if self.catalogue.world {
             tools.extend(["factory_overview", "factory_history"].map(factory_tool));
         }
-        if let Some(legacy) = &self.legacy {
-            match legacy.connect(ctx.peer, &self.catalogue.legacy_tools).await {
-                Ok(client) => tools.extend(client.tools.iter().cloned()),
-                Err(error) => eprintln!("[mcbridge] legacy tools unavailable: {error}"),
-            }
-        }
+        tools.extend(self.catalogue.local_tools.iter().cloned());
         Ok(ListToolsResult::with_all_items(tools))
     }
 
     async fn list_resources(
         &self,
-        request: Option<PaginatedRequestParams>,
-        ctx: RequestContext<RoleServer>,
+        _request: Option<PaginatedRequestParams>,
+        _ctx: RequestContext<RoleServer>,
     ) -> Result<ListResourcesResult, ErrorData> {
-        if let Some(legacy) = &self.legacy {
-            let client = legacy
-                .connect(ctx.peer, &self.catalogue.legacy_tools)
-                .await
-                .map_err(legacy_error)?;
-            if client
-                .tools
-                .iter()
-                .any(|tool| tool.name == "open_dashboard")
-            {
-                return client
-                    .connection
-                    .list_resources(request)
-                    .await
-                    .map_err(legacy_error);
-            }
+        if self.catalogue.dashboard_enabled {
+            return Ok(ListResourcesResult::with_all_items(vec![
+                self.catalogue.dashboard_resource.clone(),
+            ]));
         }
         Ok(ListResourcesResult::default())
     }
@@ -422,27 +648,14 @@ impl ServerHandler for Mcp {
     async fn read_resource(
         &self,
         request: ReadResourceRequestParams,
-        ctx: RequestContext<RoleServer>,
+        _ctx: RequestContext<RoleServer>,
     ) -> Result<ReadResourceResponse, ErrorData> {
-        if request.uri == "ui://mcpfabric/dashboard.html"
-            && let Some(legacy) = &self.legacy
-        {
-            let client = legacy
-                .connect(ctx.peer, &self.catalogue.legacy_tools)
-                .await
-                .map_err(legacy_error)?;
-            if client
-                .tools
-                .iter()
-                .any(|tool| tool.name == "open_dashboard")
-            {
-                return client
-                    .connection
-                    .read_resource(request)
-                    .await
-                    .map(Into::into)
-                    .map_err(legacy_error);
-            }
+        if request.uri == dashboard::URI && self.catalogue.dashboard_enabled {
+            return Ok(ReadResourceResult::new(vec![
+                ResourceContents::text(dashboard::HTML, dashboard::URI)
+                    .with_mime_type(dashboard::MIME),
+            ])
+            .into());
         }
         Err(ErrorData::invalid_params("Unknown resource", None))
     }
@@ -453,6 +666,9 @@ impl ServerHandler for Mcp {
         ctx: RequestContext<RoleServer>,
     ) -> Result<CallToolResponse, ErrorData> {
         let name = request.name.as_ref();
+        if self.session.closed.is_cancelled() {
+            return Ok(tool_error("Session closed").into());
+        }
         let mut args = Value::Object(request.arguments.take().unwrap_or_default());
         let response = if let Some(tool) = self.catalogue.entries.get(name) {
             if let Err(err) = tool.validator.validate(&args) {
@@ -486,22 +702,60 @@ impl ServerHandler for Mcp {
                 .await
                 .map(json_result)
                 .unwrap_or_else(|err| tool_error(err.to_string()))
-        } else if self.catalogue.legacy_tools.iter().any(|tool| tool == name)
-            && let Some(legacy) = &self.legacy
-        {
-            let client = legacy
-                .connect(ctx.peer, &self.catalogue.legacy_tools)
-                .await
-                .map_err(legacy_error)?;
-            if !client.tools.iter().any(|tool| tool.name == name) {
-                return Ok(tool_error(format!("Tool {name} not found")).into());
+        } else if let Some((kind, validator, schema)) = self.catalogue.local_entries.get(name) {
+            if let Err(err) = validator.validate(&args) {
+                return Ok(tool_error(format!("Input validation error: {err}")).into());
             }
-            request.arguments = args.as_object().cloned();
-            return client
-                .connection
-                .call_tool_once(request)
+            strip_extra(schema, &mut args);
+            let extensions = &self.session.extensions;
+            let owner = self.session.owner;
+            match *kind {
+                LocalTool::Agent => agent::run(
+                    extensions.runtime.as_ref().unwrap(),
+                    &self.session.agent,
+                    owner,
+                    &self.session.closed,
+                    name,
+                    &args,
+                )
                 .await
-                .map_err(legacy_error);
+                .map(text_result)
+                .unwrap_or_else(local_error),
+                LocalTool::Script => {
+                    let host = extensions.scripts.as_ref().unwrap();
+                    tokio::select! {
+                        biased;
+                        _ = self.session.closed.cancelled() => tool_error("Session closed"),
+                        _ = ctx.ct.cancelled() => tool_error("Request cancelled"),
+                        result = host.tool(owner, name, &args) => match result {
+                            Ok((text, true)) => tool_error(text),
+                            Ok((text, false)) => text_result(text),
+                            Err(err) => local_error(err),
+                        }
+                    }
+                }
+                LocalTool::Dashboard => {
+                    let runtime = extensions.runtime.as_ref().unwrap();
+                    if name == "dashboard_stop" {
+                        text_result(dashboard::stop(runtime).await)
+                    } else {
+                        match dashboard::snapshot(runtime).await {
+                            Ok((text, snapshot)) => {
+                                let mut result = text_result(text);
+                                result.structured_content = Some(snapshot);
+                                result
+                            }
+                            Err(err) => {
+                                let detail = err
+                                    .downcast_ref::<BridgeError>()
+                                    .map(|e| e.message.clone())
+                                    .unwrap_or_else(|| err.to_string());
+                                tool_error(format!("Dashboard: {detail}"))
+                            }
+                        }
+                    }
+                }
+            }
         } else {
             tool_error(format!("Tool {name} not found"))
         };
@@ -509,8 +763,18 @@ impl ServerHandler for Mcp {
     }
 }
 
-fn legacy_error(error: impl std::fmt::Display) -> ErrorData {
-    ErrorData::internal_error(format!("TypeScript compatibility: {error}"), None)
+fn text_result(text: String) -> CallToolResult {
+    let mut result = CallToolResult::success(vec![ContentBlock::text(text)]);
+    result.is_error = None;
+    result
+}
+
+fn local_error(error: anyhow::Error) -> CallToolResult {
+    if let Some(error) = error.downcast_ref::<BridgeError>() {
+        tool_error(error.to_string())
+    } else {
+        tool_error(format!("Error: {error}"))
+    }
 }
 
 fn strip_extra(schema: &Value, value: &mut Value) {
@@ -533,6 +797,14 @@ fn strip_extra(schema: &Value, value: &mut Value) {
             object.retain(|key, value| match properties.get(key) {
                 Some(schema) => {
                     strip_extra(schema, value);
+                    if schema["type"] == "integer"
+                        && let Some(number) = value.as_f64()
+                        && value.as_i64().is_none()
+                        && number >= i64::MIN as f64
+                        && number < i64::MAX as f64
+                    {
+                        *value = json!(number as i64);
+                    }
                     true
                 }
                 None => schema["additionalProperties"] == true,

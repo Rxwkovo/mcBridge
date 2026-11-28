@@ -1,4 +1,4 @@
-use std::{sync::Arc, time::Duration};
+use std::{collections::HashMap, sync::Arc, time::Duration};
 
 use axum::{
     Json, Router,
@@ -14,10 +14,11 @@ use rmcp::transport::streamable_http_server::{
 use serde::Deserialize;
 use serde_json::Value;
 use tokio::sync::Mutex;
+use tokio_util::sync::CancellationToken;
 
 use crate::{
     bridge::Bridge,
-    mcp::{Catalogue, FactoryAccess, Mcp},
+    mcp::{Catalogue, Extensions, FactoryAccess, Mcp},
     monitor::Factory,
 };
 
@@ -26,9 +27,19 @@ struct Access {
     port: u16,
     sessions: Arc<LocalSessionManager>,
     opening: Arc<Mutex<()>>,
+    closing: Arc<Mutex<HashMap<String, CancellationToken>>>,
 }
 
-pub fn router(bridge: Bridge, catalogue: Arc<Catalogue>, factory: Factory, port: u16) -> Router {
+#[derive(Clone)]
+pub struct HttpSession(pub CancellationToken);
+
+pub fn router(
+    bridge: Bridge,
+    catalogue: Arc<Catalogue>,
+    extensions: Extensions,
+    factory: Factory,
+    port: u16,
+) -> Router {
     let mut sessions = LocalSessionManager::default();
     sessions.session_config.keep_alive = Some(Duration::from_secs(30 * 60));
     let sessions = Arc::new(sessions);
@@ -42,6 +53,7 @@ pub fn router(bridge: Bridge, catalogue: Arc<Catalogue>, factory: Factory, port:
             Ok(Mcp::new(
                 bridge.clone(),
                 catalogue.clone(),
+                extensions.clone(),
                 FactoryAccess::Local(mcp_factory.clone()),
                 false,
             ))
@@ -83,6 +95,7 @@ pub fn router(bridge: Bridge, catalogue: Arc<Catalogue>, factory: Factory, port:
                 port,
                 sessions,
                 opening: Arc::new(Mutex::new(())),
+                closing: Arc::default(),
             },
             local_only,
         ))
@@ -149,7 +162,7 @@ fn allowed(headers: &HeaderMap, port: u16) -> bool {
         }))
 }
 
-async fn local_only(State(access): State<Access>, request: Request, next: Next) -> Response {
+async fn local_only(State(access): State<Access>, mut request: Request, next: Next) -> Response {
     if !allowed(request.headers(), access.port) {
         return (
             StatusCode::FORBIDDEN,
@@ -157,7 +170,8 @@ async fn local_only(State(access): State<Access>, request: Request, next: Next) 
         )
             .into_response();
     }
-    let initializing = request.uri().path() == "/mcp"
+    let mcp = request.uri().path() == "/mcp";
+    let initializing = mcp
         && request.method() == axum::http::Method::POST
         && !request.headers().contains_key("mcp-session-id");
     let mut response = if initializing {
@@ -169,7 +183,36 @@ async fn local_only(State(access): State<Access>, request: Request, next: Next) 
             )
                 .into_response();
         }
-        next.run(request).await
+        let lifetime = CancellationToken::new();
+        request
+            .extensions_mut()
+            .insert(HttpSession(lifetime.clone()));
+        let response = next.run(request).await;
+        if let Some(id) = response
+            .headers()
+            .get("mcp-session-id")
+            .and_then(|id| id.to_str().ok())
+        {
+            let active = access.sessions.sessions.read().await;
+            let mut closing = access.closing.lock().await;
+            closing.retain(|id, _| active.contains_key(id.as_str()));
+            closing.insert(id.to_owned(), lifetime);
+        }
+        response
+    } else if mcp && request.method() == axum::http::Method::DELETE {
+        let id = request
+            .headers()
+            .get("mcp-session-id")
+            .and_then(|id| id.to_str().ok())
+            .map(str::to_owned);
+        let response = next.run(request).await;
+        if response.status().is_success()
+            && let Some(id) = id
+            && let Some(lifetime) = access.closing.lock().await.remove(&id)
+        {
+            lifetime.cancel();
+        }
+        response
     } else {
         next.run(request).await
     };

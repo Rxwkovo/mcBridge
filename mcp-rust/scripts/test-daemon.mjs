@@ -80,11 +80,12 @@ const config = join(root, "config.json");
 const discovery = join(root, "bridge.json");
 await writeFile(config, JSON.stringify({ interval_seconds: 2, points: [{ label: "Flywheel", ...source }], meters: ["fixture-meter"] }));
 await writeFile(discovery, JSON.stringify({ url: "http://127.0.0.1:" + fixture.address().port, token: "fixture-read", pid: process.pid }));
-const env = { ...process.env, MCPFABRIC_DISCOVERY: discovery,
+const inherited = Object.fromEntries(Object.entries(process.env).filter(([key]) => key.toLowerCase() !== "path"));
+const env = { ...inherited, PATH: process.platform === "win32" ? join(process.env.SystemRoot ?? "C:\\Windows", "System32") : "/nonexistent",
+  MCPFABRIC_DISCOVERY: discovery,
   MCPFABRIC_URL: "http://127.0.0.1:9", MCPFABRIC_HTTP_PORT: String(port), MCPFABRIC_TOOLSETS: "world,readonly",
   MCPFABRIC_DATA_DIR: root, MCBRIDGE_MONITOR_CONFIG: config };
 delete env.MCPFABRIC_TOKEN;
-delete env.MCBRIDGE_LEGACY_ENTRY;
 
 function start() {
   return spawn(bin, ["serve"], { env, windowsHide: true, stdio: ["ignore", "ignore", "inherit"] });

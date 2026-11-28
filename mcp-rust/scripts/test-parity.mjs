@@ -25,14 +25,14 @@ try {
     ) : bridged;
     await writeFile(join(folder, name + ".test.mjs"), checked.replaceAll('"../dist/', '"../../dist/'));
   }
-  const env = { ...process.env, MCBRIDGE_PARITY_BIN: executable, MCBRIDGE_LEGACY_NODE: process.execPath };
-  delete env.MCBRIDGE_LEGACY_ENTRY;
-  const run = (names, overrides) => spawnSync(process.execPath, ["--test",
-    ...names.map(name => join(folder, name + ".test.mjs"))], { cwd: legacy, stdio: "inherit", env: { ...env, ...overrides } });
-  const native = run(["bridge-tools", "channel"], {});
-  const compatibility = run(["toolsets", "script-server", "dashboard-server"],
-    { MCBRIDGE_LEGACY_ENTRY: join(legacy, "dist/index.js") });
-  process.exitCode = native.status || compatibility.status || (native.status === null || compatibility.status === null ? 1 : 0);
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => key.toLowerCase() !== "path"));
+  // The test runner uses its absolute path. The bridge runs without Node on PATH.
+  env.PATH = process.platform === "win32" ? join(process.env.SystemRoot ?? "C:\\Windows", "System32") : "/nonexistent";
+  env.MCBRIDGE_PARITY_BIN = executable;
+  const result = spawnSync(process.execPath, ["--test", ...specs.map(name => join(folder, name + ".test.mjs"))],
+    { cwd: legacy, stdio: "inherit", env });
+  if (result.error) throw result.error;
+  process.exitCode = result.status ?? 1;
 } finally {
   assert.ok(resolve(dirname(folder)) === resolve(parent) && basename(folder).startsWith("rust-parity-"));
   await rm(folder, { recursive: true, force: true });

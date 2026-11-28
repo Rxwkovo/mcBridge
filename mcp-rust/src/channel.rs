@@ -1,7 +1,7 @@
 use std::{
     collections::VecDeque,
     env,
-    sync::Mutex,
+    sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
 
@@ -11,8 +11,9 @@ use rmcp::{
     service::Peer,
 };
 use serde_json::{Value, json};
+use tokio::sync::broadcast;
 
-use crate::bridge::Bridge;
+use crate::{agent::jobs::Job, bridge::Bridge};
 
 const WINDOW: Duration = Duration::from_secs(60);
 const EVENT_LIMIT: usize = 1024 * 1024;
@@ -22,7 +23,7 @@ pub const INSTRUCTIONS: &str = " Channel: game messages arrive as <channel sourc
 
 #[derive(Default)]
 pub struct Channel {
-    worker: Mutex<Option<tokio::task::JoinHandle<()>>>,
+    workers: Mutex<Vec<tokio::task::JoinHandle<()>>>,
 }
 
 pub fn enabled() -> bool {
@@ -39,20 +40,30 @@ fn flag(name: &str) -> bool {
 }
 
 impl Channel {
-    pub fn start(&self, bridge: Bridge, peer: Peer<RoleServer>) {
-        let mut worker = self.worker.lock().unwrap();
-        if worker.is_none() {
-            *worker = Some(tokio::spawn(run(bridge, peer)));
+    pub fn start(
+        &self,
+        bridge: Bridge,
+        peer: Peer<RoleServer>,
+        jobs: Option<broadcast::Receiver<Job>>,
+    ) {
+        let mut workers = self.workers.lock().unwrap();
+        if !workers.is_empty() {
+            return;
+        }
+        let delivery = Arc::new(Delivery::new(peer));
+        workers.push(tokio::spawn(run(bridge, delivery.clone())));
+        if let Some(jobs) = jobs {
+            workers.push(tokio::spawn(job_notifications(jobs, delivery)));
         }
     }
 }
 
 impl Drop for Channel {
     fn drop(&mut self) {
-        if let Ok(worker) = self.worker.get_mut()
-            && let Some(worker) = worker.take()
-        {
-            worker.abort();
+        if let Ok(workers) = self.workers.get_mut() {
+            for worker in workers.drain(..) {
+                worker.abort();
+            }
         }
     }
 }
@@ -165,15 +176,88 @@ fn clip(input: &str) -> String {
     }
 }
 
-async fn run(bridge: Bridge, peer: Peer<RoleServer>) {
+#[derive(Default)]
+struct Rate {
+    sent: VecDeque<Instant>,
+    dropped: u32,
+}
+
+struct Delivery {
+    peer: Peer<RoleServer>,
+    max: usize,
+    rate: Mutex<Rate>,
+}
+
+impl Delivery {
+    fn new(peer: Peer<RoleServer>) -> Self {
+        let max = env::var("MCPFABRIC_CHANNEL_RATE")
+            .ok()
+            .and_then(|v| v.parse::<usize>().ok())
+            .unwrap_or(6)
+            .clamp(1, 300);
+        Self {
+            peer,
+            max,
+            rate: Mutex::default(),
+        }
+    }
+
+    async fn send(&self, mut packet: Value) -> bool {
+        {
+            let mut rate = self.rate.lock().unwrap();
+            let now = Instant::now();
+            rate.sent
+                .retain(|prior| now.duration_since(*prior) < WINDOW);
+            if rate.sent.len() >= self.max {
+                rate.dropped = rate.dropped.saturating_add(1);
+                return true;
+            }
+            rate.sent.push_back(now);
+            let dropped = std::mem::take(&mut rate.dropped);
+            if dropped > 0 {
+                let verb = if dropped == 1 {
+                    "message was"
+                } else {
+                    "messages were"
+                };
+                packet["content"] = json!(format!(
+                    "{}\n({dropped} earlier game {verb} dropped by the rate limit.)",
+                    packet["content"].as_str().unwrap_or("")
+                ));
+                packet["meta"]["dropped"] = json!(dropped.to_string());
+            }
+        }
+        let notification =
+            ServerNotification::CustomNotification(CustomNotification::new(METHOD, Some(packet)));
+        self.peer.send_notification(notification).await.is_ok()
+    }
+}
+
+async fn job_notifications(mut jobs: broadcast::Receiver<Job>, delivery: Arc<Delivery>) {
+    loop {
+        let job = match jobs.recv().await {
+            Ok(job) => job,
+            Err(broadcast::error::RecvError::Lagged(_)) => continue,
+            Err(broadcast::error::RecvError::Closed) => return,
+        };
+        let result = job
+            .result
+            .filter(|r| !r.is_empty())
+            .map(|r| format!(" — {r}"))
+            .unwrap_or_default();
+        let message = format!(
+            "Job #{} {} {}: {}{result}",
+            job.id, job.kind, job.state, job.summary
+        );
+        let packet = json!({"content":clip(&message),"meta":{"kind":"job","job_id":job.id.to_string(),"state":job.state}});
+        if !delivery.send(packet).await {
+            return;
+        }
+    }
+}
+
+async fn run(bridge: Bridge, delivery: Arc<Delivery>) {
     let mut filter = Filter::from_env();
-    let rate = env::var("MCPFABRIC_CHANNEL_RATE")
-        .ok()
-        .and_then(|v| v.parse::<usize>().ok())
-        .unwrap_or(6)
-        .clamp(1, 300);
-    let mut sent: VecDeque<Instant> = VecDeque::new();
-    let mut dropped = 0_u32;
     let mut retry = 1;
     loop {
         if let Ok(mut response) = bridge.event_stream().await {
@@ -203,34 +287,11 @@ async fn run(bridge: Bridge, peer: Peer<RoleServer>) {
                         let event: Result<Value, _> = serde_json::from_slice(&data);
                         data.clear();
                         let now = Instant::now();
-                        let Some(mut packet) =
-                            event.ok().and_then(|event| filter.packet(&event, now))
+                        let Some(packet) = event.ok().and_then(|event| filter.packet(&event, now))
                         else {
                             continue;
                         };
-                        sent.retain(|prior| now.duration_since(*prior) < WINDOW);
-                        if sent.len() >= rate {
-                            dropped = dropped.saturating_add(1);
-                            continue;
-                        }
-                        sent.push_back(now);
-                        if dropped > 0 {
-                            let verb = if dropped == 1 {
-                                "message was"
-                            } else {
-                                "messages were"
-                            };
-                            packet["content"] = json!(format!(
-                                "{}\n({dropped} earlier game {verb} dropped by the rate limit.)",
-                                packet["content"].as_str().unwrap_or("")
-                            ));
-                            packet["meta"]["dropped"] = json!(dropped.to_string());
-                            dropped = 0;
-                        }
-                        let notification = ServerNotification::CustomNotification(
-                            CustomNotification::new(METHOD, Some(packet)),
-                        );
-                        if peer.send_notification(notification).await.is_err() {
+                        if !delivery.send(packet).await {
                             return;
                         }
                     }

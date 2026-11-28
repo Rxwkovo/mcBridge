@@ -23,15 +23,19 @@ cargo build --locked --release --manifest-path mcp-rust/Cargo.toml
 
 Web API 与 MCP 的 `factory_overview`、`factory_history` 共用守护进程数据。历史只保存有限的本地数值样本，读取受当前游戏连接和采集范围约束。应力和容量来自 Create 缓存的网络数据，库存来自 Java Mod 的库存视图。流量仅在配置计量器且连续采样有效后显示，含义是该计量器观测边界的件数/分钟。拓扑边来自 Java 读数中的动力源坐标或已观测的 Depot → 漏斗计量边界。
 
-## 迁移范围
+## Agent 运行时
 
-Java RPC 工具、stdio、Streamable HTTP、监督会话、截图以及原生 Claude Code 游戏事件通道由 Rust 提供。启动 Rust 核心、工厂监控和网页无需 Node.js。旧 Agent 内存、目标、地图及运行任务、脚本沙箱、技能和 Agent MCP App 仍通过可选的 TypeScript 兼容进程提供。需要这些工具时，将 `MCBRIDGE_LEGACY_ENTRY` 指向现有 `mcp-server/dist/index.js`，并确保 Node.js 可用。HTTP 模式下同一时刻只允许一个会话使用兼容 Agent 运行时。
+运行只需 `mcbridge.exe` 和已安装的 Java Mod。Agent 记忆、目标、地图、任务、脚本、技能和 MCP App 都由同一个可执行文件提供。Agent 沿用 `~/.mcpfabric/agent.db` 和其中的每世界记录，可通过 `MCPFABRIC_DATA_DIR` 更换位置、通过 `MCPFABRIC_WORLD` 指定世界 ID。HTTP 会话共享数据库和游戏控制权，每个任务归发起它的会话管理。Agent MCP App 和独立工厂监控网页各自保留原有入口。
 
-通过以下命令复用 TypeScript 现有契约验证代理行为，以及独立验证监控服务。
+开发构建需要 Rust 和目标平台的 C 编译工具链。Windows GNU 目标使用 MinGW-w64 GCC 和 binutils，为可执行文件静态构建 SQLite 和 QuickJS。Node.js 只用于从保留的 TypeScript 源码检查工具定义及运行兼容性测试。
 
 ```powershell
-npm --prefix mcp-server run build
+npm --prefix mcp-server run typecheck
+npm --prefix mcp-server test
 node mcp-rust/scripts/export-catalogue.mjs --check
+cargo test --locked --manifest-path mcp-rust/Cargo.toml
 node mcp-rust/scripts/test-parity.mjs mcp-rust/target/release/mcbridge.exe
+node mcp-rust/scripts/test-agent.mjs mcp-rust/target/release/mcbridge.exe
+node mcp-rust/scripts/test-session.mjs mcp-rust/target/release/mcbridge.exe
 node mcp-rust/scripts/test-daemon.mjs mcp-rust/target/release/mcbridge.exe
 ```

@@ -1,9 +1,10 @@
+mod agent;
 mod bridge;
 mod channel;
-mod legacy;
 mod mcp;
 mod monitor;
 mod screenshots;
+mod script;
 mod web;
 
 use std::{env, net::Ipv4Addr, sync::Arc};
@@ -13,7 +14,7 @@ use rmcp::ServiceExt;
 
 use crate::{
     bridge::Bridge,
-    mcp::{FactoryAccess, Mcp},
+    mcp::{Extensions, FactoryAccess, Mcp},
     monitor::Monitor,
 };
 
@@ -26,13 +27,14 @@ async fn main() -> Result<()> {
     let command = args.next().unwrap_or(transport);
     if command == "--help" || command == "-h" {
         println!(
-            "mcbridge [serve | stdio]\n  serve  Start the local industrial monitor, web UI and streamable HTTP MCP\n  stdio  Keep the legacy MCP launch mode, with monitoring data from the daemon"
+            "mcbridge [serve | stdio]\n  serve  Start the local industrial monitor, web UI and streamable HTTP MCP\n  stdio  Start MCP over standard I/O, with monitoring data from the daemon"
         );
         return Ok(());
     }
     anyhow::ensure!(args.next().is_none(), "Unexpected command arguments");
     let bridge = Bridge::from_env()?;
     let catalogue = Arc::new(mcp::Catalogue::load()?);
+    let extensions = Extensions::new(&bridge, &catalogue);
     let port = env::var("MCPFABRIC_HTTP_PORT")
         .ok()
         .map(|v| v.parse())
@@ -41,7 +43,13 @@ async fn main() -> Result<()> {
         .unwrap_or(25600);
     match command.as_str() {
         "stdio" => {
-            let server = Mcp::new(bridge, catalogue, FactoryAccess::remote(port)?, true);
+            let server = Mcp::new(
+                bridge,
+                catalogue,
+                extensions,
+                FactoryAccess::remote(port)?,
+                true,
+            );
             let running = server.clone().serve(rmcp::transport::stdio()).await?;
             running.waiting().await?;
             server.close().await;
@@ -52,7 +60,7 @@ async fn main() -> Result<()> {
             let (monitor, factory) = Monitor::open()?;
             let worker = tokio::spawn(monitor.run(bridge.clone()));
             eprintln!("[mcbridge] http://127.0.0.1:{port}/ · MCP /mcp");
-            let web = web::router(bridge, catalogue, factory, port);
+            let web = web::router(bridge, catalogue, extensions, factory, port);
             let result = axum::serve(listener, web)
                 .with_graceful_shutdown(async {
                     let _ = tokio::signal::ctrl_c().await;
