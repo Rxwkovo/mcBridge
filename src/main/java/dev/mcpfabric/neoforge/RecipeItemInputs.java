@@ -1,12 +1,15 @@
 package dev.mcpfabric.neoforge;
 
-import dev.mcpfabric.recipes.ProcessRecipe;
+//? if <1.21.2 {
+/*import dev.mcpfabric.recipes.ProcessRecipe;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.item.crafting.Ingredient;
 import java.util.*;
+*///?}
 
 /** Native value/tag decoding avoids invoking custom ingredient expansion or unbounded getItems. */
-final class RecipeItemInputs {
+//? if <1.21.2 {
+/*final class RecipeItemInputs {
 	static ProcessRecipe.Input read(Ingredient ingredient,String role) {
 		return read(ingredient,role,0,new int[]{0});
 	}
@@ -52,3 +55,4 @@ final class RecipeItemInputs {
 		return new ProcessRecipe.Input(List.copyOf(alternatives),1,role,List.copyOf(tags));
 	}
 }
+*///?}

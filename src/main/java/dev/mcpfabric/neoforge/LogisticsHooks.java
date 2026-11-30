@@ -1,6 +1,7 @@
 package dev.mcpfabric.neoforge;
 
-import dev.mcpfabric.recipes.MaterialProvenance;
+//? if <1.21.2 {
+/*import dev.mcpfabric.recipes.MaterialProvenance;
 import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -10,9 +11,11 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.neoforged.neoforge.fluids.FluidStack;
+*///?}
 
 /** Samples only existing native calls; wrappers retain their arguments, return values and exceptions. */
-public final class LogisticsHooks {
+//? if <1.21.2 {
+/*public final class LogisticsHooks {
 	private LogisticsHooks() {}
 	public record Attempt(ServerLevel level, BlockPos from, BlockPos to, BlockEntity receiver,
 			MaterialProvenance.Resource resource, int offered, long stockBefore, ItemStack buffer) {}
@@ -96,9 +99,11 @@ public final class LogisticsHooks {
 			NeoForgeEntrypoint.logistics().transfer(attempt.level, attempt.from, attempt.to, attempt.resource,
 				attempt.offered, moved, attempt.buffer, convention, via);
 	}
+*///?}
 
 	/** In the regular-chute direct handoff branch the native call transfers the whole buffer. */
-	public static Attempt chuteNeighbor(BlockEntity chute, boolean simulate) {
+//? if <1.21.2 {
+	/*public static Attempt chuteNeighbor(BlockEntity chute, boolean simulate) {
 		if (simulate) return null;
 		var level = scoped(chute);
 		if (level == null || !ExecutionNative.exact(chute, LogisticsNative.CHUTE)) return null;
@@ -194,3 +199,4 @@ public final class LogisticsHooks {
 			remainder.isEmpty() ? attempt.offered : 0, null, "Create extracting belt funnel native belt admission return");
 	}
 }
+*///?}

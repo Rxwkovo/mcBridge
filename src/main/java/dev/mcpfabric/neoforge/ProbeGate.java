@@ -1,15 +1,18 @@
 package dev.mcpfabric.neoforge;
 
-import dev.mcpfabric.compatibility.ProviderCircuit;
+//? if <1.21.2 {
+/*import dev.mcpfabric.compatibility.ProviderCircuit;
 import dev.mcpfabric.compatibility.ProviderPolicy;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.function.LongSupplier;
 import net.minecraft.core.Direction;
+*///?}
 
 /** The block's owning mod is not proof of capability-provider identity. */
-final class ProbeGate implements UniversalCapabilityProbe.Gate {
+//? if <1.21.2 {
+/*final class ProbeGate implements UniversalCapabilityProbe.Gate {
     private final ProviderPolicy policy; private final boolean batch;
     private final Function<String,String> versionForBlockMod; private final LongSupplier clock;
     private record CircuitKey(ProviderPolicy.Key policy,Direction side,boolean wholeCapability) {}
@@ -53,3 +56,4 @@ final class ProbeGate implements UniversalCapabilityProbe.Gate {
     int trackedCircuits(){return circuits.size();}
     @Override public String denialReason(){return lastDenial;}
 }
+*///?}

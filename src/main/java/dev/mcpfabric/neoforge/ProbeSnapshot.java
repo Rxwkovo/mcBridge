@@ -1,6 +1,7 @@
 package dev.mcpfabric.neoforge;
 
-import dev.mcpfabric.compatibility.SnapshotCache;
+//? if <1.21.2 {
+/*import dev.mcpfabric.compatibility.SnapshotCache;
 import java.lang.ref.WeakReference;
 import java.util.Optional;
 import java.util.function.Supplier;
@@ -9,9 +10,11 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.capabilities.ICapabilityInvalidationListener;
+*///?}
 
 /** One bounded cached snapshot, with explicit world and device validation on every read. */
-final class ProbeSnapshot implements AutoCloseable {
+//? if <1.21.2 {
+/*final class ProbeSnapshot implements AutoCloseable {
     private final WeakReference<ServerLevel> level; private final BlockPos pos;
     private final BlockState state; private final WeakReference<BlockEntity> entity; private final boolean hadEntity;
     private final SnapshotCache cache; private final ICapabilityInvalidationListener listener;
@@ -48,3 +51,4 @@ final class ProbeSnapshot implements AutoCloseable {
     boolean belongsTo(ServerLevel world){return level.get()==world;}
     boolean belongsToChunk(ServerLevel world,int x,int z){return belongsTo(world) && (pos.getX()>>4)==x && (pos.getZ()>>4)==z;}
 }
+*///?}

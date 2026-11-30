@@ -1,5 +1,6 @@
 package dev.mcpfabric.neoforge;
-import com.google.gson.JsonObject;
+//? if <1.21.2 {
+/*import com.google.gson.JsonObject;
 import com.google.gson.JsonArray;
 import java.lang.ref.WeakReference;
 import java.nio.charset.StandardCharsets;
@@ -8,9 +9,11 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.capabilities.ICapabilityInvalidationListener;
+*///?}
 
 /** Experimental one-position, one-owner cursor. Must be ticked on the same server thread. */
-final class ProbeJob implements AutoCloseable {
+//? if <1.21.2 {
+/*final class ProbeJob implements AutoCloseable {
  private final WeakReference<ServerLevel> world;private final BlockPos pos;private final BlockState state;
  private final WeakReference<BlockEntity> entity;private final boolean hasEntity;private final long startTick;
  private final ICapabilityInvalidationListener listener;private volatile boolean active=true,dirty=false,listening=true;private String terminal="finished";private int offset;
@@ -70,3 +73,4 @@ final class ProbeJob implements AutoCloseable {
  }
  private static JsonObject status(String status){JsonObject o=new JsonObject();o.addProperty("status",status);return o;}
 }
+*///?}

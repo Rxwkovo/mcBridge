@@ -1,6 +1,7 @@
 package dev.mcpfabric.neoforge;
 
-import com.google.gson.JsonObject;
+//? if <1.21.2 {
+/*import com.google.gson.JsonObject;
 import dev.mcpfabric.McpFabric;
 import dev.mcpfabric.adapters.CreateAdapterProvider;
 import dev.mcpfabric.bridge.RpcContext;
@@ -134,3 +135,4 @@ final class FactoryPlanHandlers {
 		return new FactoryPlanner.Position((int) v[0], (int) v[1], (int) v[2]);
 	}
 }
+*///?}

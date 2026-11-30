@@ -1,6 +1,7 @@
 package dev.mcpfabric.neoforge;
 
-import java.lang.reflect.Field;
+//? if <1.21.2 {
+/*import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -17,9 +18,11 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.neoforged.neoforge.common.crafting.CompoundIngredient;
 import net.neoforged.neoforge.common.crafting.DataComponentIngredient;
 import net.neoforged.neoforge.items.IItemHandler;
+*///?}
 
 /** Create 6.0.10 contracts. Retains no third-party capabilities, components or chunk references. */
-final class ExecutionNative {
+//? if <1.21.2 {
+/*final class ExecutionNative {
 	static final String ROOT = "com.simibubi.create.content.";
 	static final String MIXER = ROOT + "kinetics.mixer.MechanicalMixerBlockEntity";
 	static final String BASIN_OP = ROOT + "processing.basin.BasinOperatingBlockEntity";
@@ -200,3 +203,4 @@ final class ExecutionNative {
 			"workpieceIdentity", "no_unique_instance_id");
 	}
 }
+*///?}

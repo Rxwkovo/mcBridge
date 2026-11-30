@@ -1,6 +1,7 @@
 package dev.mcpfabric.neoforge;
 
-import com.google.gson.Gson;
+//? if <1.21.2 {
+/*import com.google.gson.Gson;
 import com.google.gson.JsonObject;
 import dev.mcpfabric.McpFabric;
 import dev.mcpfabric.ServerHolder;
@@ -15,8 +16,10 @@ import dev.mcpfabric.recipes.MachineSemantics;
 import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
+*///?}
 
-final class ExecutionEvidenceHandlers {
+//? if <1.21.2 {
+/*final class ExecutionEvidenceHandlers {
 	private static final Gson JSON = new Gson();
 
 	static boolean enabled() {
@@ -37,6 +40,7 @@ final class ExecutionEvidenceHandlers {
 			response.addProperty("epoch", Long.toString(epoch));
 			String createStatus = CreateAdapterProvider.status(McpFabric.platform());
 			if (!createStatus.equals("detected")) { response.addProperty("status", createStatus); return response; }
+			if (!CreateAdapterProvider.isVerifiedRuntime(McpFabric.platform())) { response.addProperty("status", "unsupported_version"); return response; }
 			var service = NeoForgeEntrypoint.executionEvidence();
 			if (service == null) throw RpcException.unavailable("Execution evidence service unavailable.");
 			String owner = ctx.credentialId();
@@ -125,3 +129,4 @@ final class ExecutionEvidenceHandlers {
 		return new BlockPos(x, y, z);
 	}
 }
+*///?}

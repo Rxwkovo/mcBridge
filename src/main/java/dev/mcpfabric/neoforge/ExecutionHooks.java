@@ -1,6 +1,7 @@
 package dev.mcpfabric.neoforge;
 
-import java.util.ArrayList;
+//? if <1.21.2 {
+/*import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -9,9 +10,11 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+*///?}
 
 /** Observes existing native operations. The Bridge never initiates a transfer or recipe operation. */
-public final class ExecutionHooks {
+//? if <1.21.2 {
+/*public final class ExecutionHooks {
 	private static final ThreadLocal<Batch> CURRENT = new ThreadLocal<>();
 	private ExecutionHooks() {}
 
@@ -98,7 +101,8 @@ public final class ExecutionHooks {
 		try {
 			if (nativeMatchingCount(transfer.receiver(), transfer.offered()) - transfer.matchingBefore() == moved)
 				service.delivered(transfer.level(), transfer.basin(), transfer.target(), ExecutionNative.stock(transfer.offered(), moved));
-		} catch (ReflectiveOperationException ignored) { /* Leave delivery unconfirmed. */ }
+		} catch (ReflectiveOperationException ignored) { // Leave delivery unconfirmed.
+		}
 	}
 
 	private static int nativeMatchingCount(BlockEntity receiver, ItemStack offered) throws ReflectiveOperationException {
@@ -107,3 +111,4 @@ public final class ExecutionHooks {
 		return held.getComponentsPatch().isEmpty() ? held.getCount() : -1;
 	}
 }
+*///?}

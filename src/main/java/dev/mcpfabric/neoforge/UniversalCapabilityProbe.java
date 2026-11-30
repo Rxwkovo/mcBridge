@@ -1,17 +1,22 @@
 package dev.mcpfabric.neoforge;
 
-import com.google.gson.*;
+//? if <1.21.2 {
+/*import com.google.gson.*;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerLevel;
 import net.neoforged.neoforge.capabilities.Capabilities;
+*///?}
 
 /** Internal experimental reader. Not registered as an RPC; provider calls may have side effects. */
-public final class UniversalCapabilityProbe {
+//? if <1.21.2 {
+/*public final class UniversalCapabilityProbe {
     private UniversalCapabilityProbe() {}
+*///?}
     /** Trusted server-side gate. Block ownership alone does not identify the registered provider. */
-    public interface Gate { boolean allow(String blockId, String kind, Direction side); void observe(String blockId, String kind, Direction side, long elapsedNanos, boolean success, boolean invalidated); default String denialReason(){return "policy_unavailable";} }
+//? if <1.21.2 {
+    /*public interface Gate { boolean allow(String blockId, String kind, Direction side); void observe(String blockId, String kind, Direction side, long elapsedNanos, boolean success, boolean invalidated); default String denialReason(){return "policy_unavailable";} }
     public static JsonObject sample(ServerLevel level, BlockPos pos, int offset, int limit, long budgetNanos, Gate gate) {
         return sample(level,pos,offset,limit,budgetNanos,gate,null);
     }
@@ -95,3 +100,4 @@ public final class UniversalCapabilityProbe {
         } finally { listenerActive.set(false); java.lang.ref.Reference.reachabilityFence(listener); }
     }
 }
+*///?}

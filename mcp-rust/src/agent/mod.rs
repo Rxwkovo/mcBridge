@@ -99,10 +99,23 @@ impl Runtime {
                 .context("Bridge did not return a world id")?
                 .to_owned(),
             Err(err) if err.code == "unknown_method" => "default".to_owned(),
+            Err(err)
+                if matches!(
+                    err.code.as_str(),
+                    "no_client_player" | "not_in_world" | "no_server"
+                ) =>
+            {
+                self.reset_world();
+                return Err(err.into());
+            }
             Err(err) => return prior.map(|(id, _)| id).ok_or_else(|| err.into()),
         };
         *self.world_cache.lock().unwrap() = Some((id.clone(), now));
         Ok(id)
+    }
+
+    pub fn reset_world(&self) {
+        *self.world_cache.lock().unwrap() = None;
     }
 
     pub async fn here(&self) -> Result<(Value, Value)> {

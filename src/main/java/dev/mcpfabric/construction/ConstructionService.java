@@ -8,7 +8,10 @@ import dev.mcpfabric.handlers.support.Gates;
 import dev.mcpfabric.handlers.support.Levels;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
+//? if <1.21.11 {
 import net.minecraft.resources.ResourceLocation;
+//?} else
+/*import net.minecraft.resources.Identifier;*/
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.Block;
@@ -114,14 +117,11 @@ public final class ConstructionService {
 			return ledger.getParent().resolve("mechagent-construction").resolve(normalized + ".json");
 		} catch (Exception ex) { throw RpcException.badRequest("Invalid operationId."); }
 	}
-	@SuppressWarnings({"unchecked", "rawtypes"})
 	private static JsonObject stateJson(BlockState state) {
-		JsonObject result = new JsonObject(), properties = new JsonObject();
+		JsonObject result = new JsonObject();
 		result.addProperty("blockId", Levels.blockId(state));
-		for (Map.Entry<Property<?>, Comparable<?>> e : state.getValues().entrySet()) {
-			Property property = e.getKey(); properties.addProperty(property.getName(), property.getName(e.getValue()));
-		}
-		result.add("properties", properties); return result;
+		result.add("properties", Levels.stateProperties(state));
+		return result;
 	}
 	private static void writeJournal(Job job) throws RpcException {
 		JsonObject root = new JsonObject(); root.addProperty("schema", 1); root.addProperty("operationId", job.operationId);
@@ -184,9 +184,16 @@ public final class ConstructionService {
 	}
 	private static BlockState state(String id, JsonObject properties, Area area) throws RpcException {
 		if (!ConstructionPolicy.allowedBlock(id, area.allowedBlocks())) throw RpcException.badRequest("Block is not in construction allowlist.");
+		//? if <1.21.11 {
 		ResourceLocation key = ResourceLocation.tryParse(id);
+		//?} else
+		/*Identifier key = Identifier.tryParse(id);*/
 		if (key == null || !BuiltInRegistries.BLOCK.containsKey(key)) throw RpcException.badRequest("Block is not registered.");
-		Block block = BuiltInRegistries.BLOCK.get(key); BlockState state = block.defaultBlockState();
+		//? if <1.21.2 {
+		/*Block block = BuiltInRegistries.BLOCK.get(key);*/
+		//?} else
+		Block block = BuiltInRegistries.BLOCK.getValue(key);
+		BlockState state = block.defaultBlockState();
 		if (properties != null) for (Map.Entry<String, JsonElement> e : properties.entrySet()) {
 			if (!e.getValue().isJsonPrimitive() || !e.getValue().getAsJsonPrimitive().isString()) throw RpcException.badRequest("State properties must be strings.");
 			Property<?> property = block.getStateDefinition().getProperty(e.getKey());

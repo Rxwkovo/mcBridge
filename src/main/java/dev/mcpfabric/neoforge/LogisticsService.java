@@ -1,6 +1,7 @@
 package dev.mcpfabric.neoforge;
 
-import dev.mcpfabric.compatibility.ProbeTasks;
+//? if <1.21.2 {
+/*import dev.mcpfabric.compatibility.ProbeTasks;
 import dev.mcpfabric.handlers.support.Levels;
 import dev.mcpfabric.recipes.MaterialProvenance;
 import java.lang.ref.WeakReference;
@@ -16,9 +17,11 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+*///?}
 
 /** Server-thread leases over explicit coordinates. Neither topology nor events traverse the world. */
-final class LogisticsService implements AutoCloseable {
+//? if <1.21.2 {
+/*final class LogisticsService implements AutoCloseable {
 	static final long TTL = 180_000_000_000L;
 	static final int NODE_LIMIT = 24;
 	private static final long BYTES = 768 * 1024;
@@ -256,3 +259,4 @@ final class LogisticsService implements AutoCloseable {
 		return result;
 	}
 }
+*///?}

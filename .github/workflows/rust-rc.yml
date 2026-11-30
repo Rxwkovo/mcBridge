@@ -1,0 +1,73 @@
+name: Build and verify Rust RC (Windows)
+
+on:
+  push:
+    branches: [main, integration/mcbridge-1.1]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rust-windows-rc:
+    name: Rust mcbridge Windows RC
+    if: "!startsWith(github.ref, 'refs/tags/')"
+    runs-on: windows-latest
+    env:
+      RUST_TARGET: x86_64-pc-windows-msvc
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: mcp-server/package-lock.json
+      - name: Check Rust toolchain
+        shell: pwsh
+        run: |
+          rustup update stable --no-self-update &&
+          rustup default stable &&
+          rustup target add $env:RUST_TARGET &&
+          rustc -Vv &&
+          cargo --version
+      - name: Build TS server and verify Rust catalogue parity
+        shell: pwsh
+        run: |
+          node --check scripts/package-release.mjs &&
+          node --check scripts/package-rust-rc.mjs &&
+          npm --prefix mcp-server ci &&
+          npm --prefix mcp-server run typecheck &&
+          npm --prefix mcp-server test &&
+          node mcp-rust/scripts/export-catalogue.mjs --check
+      - name: Test and build Rust mcbridge (--locked)
+        shell: pwsh
+        env:
+          CARGO_INCREMENTAL: "0"
+        run: |
+          cargo test --locked --target $env:RUST_TARGET --manifest-path mcp-rust/Cargo.toml &&
+          cargo build --locked --release --target $env:RUST_TARGET --manifest-path mcp-rust/Cargo.toml
+      - name: Run parity, agent, session, and daemon suites
+        shell: pwsh
+        run: |
+          $exe = "mcp-rust/target/$env:RUST_TARGET/release/mcbridge.exe"
+          node mcp-rust/scripts/test-parity.mjs $exe &&
+          node mcp-rust/scripts/test-agent.mjs $exe &&
+          node mcp-rust/scripts/test-session.mjs $exe &&
+          node mcp-rust/scripts/test-daemon.mjs $exe
+      - name: Package and verify Rust Windows RC artifacts
+        shell: pwsh
+        run: |
+          node scripts/package-rust-rc.mjs --target $env:RUST_TARGET --require-clean &&
+          node scripts/package-rust-rc.mjs --verify release-assets-rust --require-clean
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: mechagent-bridge-rust-windows-rc
+          path: release-assets-rust/
+          if-no-files-found: error

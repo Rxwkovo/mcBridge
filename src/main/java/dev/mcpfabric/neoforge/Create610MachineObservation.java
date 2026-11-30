@@ -1,6 +1,7 @@
 package dev.mcpfabric.neoforge;
 
-import dev.mcpfabric.adapters.CreateAdapterProvider;
+//? if <1.21.2 {
+/*import dev.mcpfabric.adapters.CreateAdapterProvider;
 import dev.mcpfabric.handlers.support.Levels;
 import dev.mcpfabric.recipes.MachineSemantics;
 import dev.mcpfabric.recipes.ProcessRecipe;
@@ -20,9 +21,11 @@ import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.neoforged.neoforge.items.IItemHandler;
+*///?}
 
 /** Native, version-pinned snapshots. No capability providers, recipe matching or inventory mutations. */
-final class Create610MachineObservation {
+//? if <1.21.2 {
+/*final class Create610MachineObservation {
 	private static final String CREATE = "com.simibubi.create.content.";
 	private static final String BASIN = CREATE + "processing.basin.BasinBlockEntity";
 	private static final Map<String, String> KINETIC_CLASSES = Map.of(
@@ -131,7 +134,8 @@ final class Create610MachineObservation {
 				if (Boolean.TRUE.equals(basin.getClass().getMethod("isEmpty").invoke(basin)))
 					checks.add(check("inputs", Outcome.blocked, "BasinBlockEntity.isEmpty",
 						"native_basin_contains_no_items_or_fluids", atBasin, Map.of("scope", "native_basin_inventory")));
-			} catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) { /* keep inputs unknown */ }
+			} catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) { // keep inputs unknown
+			}
 		}
 		var state = chunk.getBlockState(basinPos);
 		if (basin.getClass().getName().equals(BASIN)
@@ -141,12 +145,15 @@ final class Create610MachineObservation {
 				var handler = basin.getClass().getMethod("getOutputInventory").invoke(basin);
 				if (handler instanceof IItemHandler inventory && handler.getClass().getName().equals(CREATE + "processing.basin.BasinInventory"))
 					checkInternalOutput(recipe, inventory, atBasin, checks);
-			} catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) { /* keep output unknown */ }
+			} catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) { // keep output unknown
+			}
 		}
 	}
+*///?}
 
 	/** Only a proof of rejection: an occupied slot with the same ID might still reject the components or amount. */
-	private static void checkInternalOutput(ProcessRecipe recipe, IItemHandler inventory, Point point, List<Check> checks) {
+//? if <1.21.2 {
+	/*private static void checkInternalOutput(ProcessRecipe recipe, IItemHandler inventory, Point point, List<Check> checks) {
 		int slots = inventory.getSlots();
 		if (slots != 9) return;
 		var occupied = new HashSet<String>();
@@ -179,3 +186,4 @@ final class Create610MachineObservation {
 		return new Check(condition, outcome, source, reason, point, observed);
 	}
 }
+*///?}

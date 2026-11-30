@@ -1,6 +1,7 @@
 package dev.mcpfabric.neoforge;
 
-import dev.mcpfabric.recipes.ProcessRecipe;
+//? if <1.21.2 {
+/*import dev.mcpfabric.recipes.ProcessRecipe;
 import dev.mcpfabric.recipes.RecipeDecoderRegistry;
 import dev.mcpfabric.McpFabric;
 import dev.mcpfabric.adapters.CreateAdapterProvider;
@@ -8,25 +9,37 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.item.crafting.*;
 import java.util.*;
+*///?}
 
 /** Explicit class contracts; unknown recipe code is never invoked for display results. */
-public final class RuntimeRecipeDecoder {
+//? if <1.21.2 {
+/*public final class RuntimeRecipeDecoder {
 	private RuntimeRecipeDecoder() {}
 	@FunctionalInterface public interface Decoder {
 		ProcessRecipe decode(MinecraftServer server,RecipeHolder<?> holder);
 	}
 	private static volatile RecipeDecoderRegistry<Decoder> extensions=new RecipeDecoderRegistry<>(Map.of());
+*///?}
 	/** Trusted integration setup only. Exact runtime contracts cannot be replaced while a server is live. */
-	public static synchronized void register(RecipeDecoderRegistry.Contract contract,Decoder decoder) {
+//? if <1.21.2 {
+	/*public static synchronized void register(RecipeDecoderRegistry.Contract contract,Decoder decoder) {
 		if(dev.mcpfabric.ServerHolder.get()!=null)throw new IllegalStateException("Register decoders before server start");
 		extensions=extensions.with(contract,decoder);
 	}
 	public static Map<String,Object> capabilities() {
-		return Map.of("vanilla_version","1.21.1","vanilla_serializers",new TreeSet<>(VANILLA.values()),
-			"create_version","6.0.10","create_status",CreateAdapterProvider.status(McpFabric.platform()),
-			"create_types",List.of("mixing","pressing","crushing","milling","cutting","deploying","filling","emptying","compacting","sequenced_assembly"),
-			"kubejs_wrapper_version","2101.7.2-build.368","kubejs_loaded_version",McpFabric.platform().loadedMods().getOrDefault("kubejs","absent"),
-			"extension_contracts",extensions.contracts(),"unknown_contract_status","unsupported","completeness","partial_metadata_not_runtime_feasibility");
+		return Map.ofEntries(
+			Map.entry("vanilla_version","1.21.1"),
+			Map.entry("vanilla_serializers",new TreeSet<>(VANILLA.values())),
+			Map.entry("create_version","6.0.10"),
+			Map.entry("create_supported_versions","6.0.0-6.0.10"),
+			Map.entry("create_loaded_version",McpFabric.platform().loadedMods().getOrDefault("create","absent")),
+			Map.entry("create_status",CreateAdapterProvider.status(McpFabric.platform())),
+			Map.entry("create_types",List.of("mixing","pressing","crushing","milling","cutting","deploying","filling","emptying","compacting","sequenced_assembly")),
+			Map.entry("kubejs_wrapper_version","2101.7.2-build.368"),
+			Map.entry("kubejs_loaded_version",McpFabric.platform().loadedMods().getOrDefault("kubejs","absent")),
+			Map.entry("extension_contracts",extensions.contracts()),
+			Map.entry("unknown_contract_status","unsupported"),
+			Map.entry("completeness","partial_metadata_not_runtime_feasibility"));
 	}
 	private static final Map<String, String> VANILLA = Map.ofEntries(
 		Map.entry("net.minecraft.world.item.crafting.ShapedRecipe", "minecraft:crafting_shaped"),
@@ -49,10 +62,13 @@ public final class RuntimeRecipeDecoder {
 			try {return extension.get().decode(server,holder);}
 			catch(RuntimeException error) {return new ProcessRecipe(id,type,serializer,"registered_extension","partial",List.of(),List.of(),List.of("extension_read_failed:"+error.getClass().getSimpleName()));}
 		}
-		if ("detected".equals(CreateAdapterProvider.status(McpFabric.platform())) && Create610RecipeDecoder.supports(recipe,type,serializer)) {
-			try { return Create610RecipeDecoder.decode(id,recipe,type,serializer); }
+		String createVersion = CreateAdapterProvider.version(McpFabric.platform());
+		if ("detected".equals(CreateAdapterProvider.status(McpFabric.platform()))
+				&& Create610RecipeDecoder.supports(createVersion, recipe, type, serializer)) {
+			try { return Create610RecipeDecoder.decode(createVersion, id, recipe, type, serializer); }
 			catch (ReflectiveOperationException | RuntimeException error) {
-				return new ProcessRecipe(id,type,serializer,"create-6.0.10","partial",List.of(),List.of(),List.of("contract_read_failed:"+error.getClass().getSimpleName()));
+				return new ProcessRecipe(id, type, serializer, Create610RecipeDecoder.decoderId(createVersion, "create:sequenced_assembly".equals(type)),
+					"partial", List.of(), List.of(), List.of("contract_read_failed:" + error.getClass().getSimpleName()));
 			}
 		}
 		boolean kube=false;
@@ -97,3 +113,4 @@ public final class RuntimeRecipeDecoder {
 		return new ProcessRecipe(id, type, serializer, kube?"kubejs-2101.7.2-build.368":"vanilla-1.21.1", "partial", inputs, outputs, unknown,conditions,List.of());
 	}
 }
+*///?}

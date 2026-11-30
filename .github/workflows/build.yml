@@ -2,7 +2,7 @@ name: Build and verify
 
 on:
   push:
-    branches: [main]
+    branches: [main, integration/mcbridge-1.1]
   pull_request:
   workflow_dispatch:
   workflow_call:
@@ -12,12 +12,37 @@ permissions:
 
 jobs:
   verify:
-    name: NeoForge 1.21.1 and MCP server
+    name: Mod, MCP server, and RC verification
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      - name: Classify version and enforce release isolation
+        id: version_mode
+        shell: bash
+        run: |
+          mod_version="$(sed -n 's/^mod_version=\(.*\)$/\1/p' gradle.properties | tr -d '\r')"
+          if [[ "$mod_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            mode="stable"
+          elif [[ "$mod_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-rc\.[1-9][0-9]*$ ]]; then
+            mode="rc"
+          else
+            echo "Unsupported mod_version in gradle.properties: $mod_version" >&2
+            exit 1
+          fi
+          if [[ "${{ github.event_name }}" == "workflow_call" || "$GITHUB_REF" == refs/tags/* ]]; then
+            if [[ "$mode" != "stable" ]]; then
+              echo "Refusing prerelease version ($mod_version) on stable release/tag path" >&2
+              exit 1
+            fi
+            if [[ "$GITHUB_REF" == refs/tags/* && ! "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              echo "Refusing non-stable tag ($GITHUB_REF_NAME) on stable release path" >&2
+              exit 1
+            fi
+          fi
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          echo "version=$mod_version" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v5
         with:
           distribution: temurin
@@ -32,23 +57,45 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: mcp-server/package-lock.json
-      - name: Build and test the supported mod
-        run: ./gradlew :1.21.1-neoforge:build --no-daemon --max-workers=2 -Dorg.gradle.java.installations.fromEnv=JAVA_HOME_21_X64,JAVA_HOME_25_X64
+      - name: Build and test the supported mod(s)
+        run: |
+          if [[ "${{ steps.version_mode.outputs.mode }}" == "rc" ]]; then
+            ./gradlew :1.21.1:build :1.21.1-neoforge:build --no-daemon --max-workers=2 -Dorg.gradle.java.installations.fromEnv=JAVA_HOME_21_X64,JAVA_HOME_25_X64
+          else
+            ./gradlew :1.21.1-neoforge:build --no-daemon --max-workers=2 -Dorg.gradle.java.installations.fromEnv=JAVA_HOME_21_X64,JAVA_HOME_25_X64
+          fi
       - name: Check and test the MCP server
         working-directory: mcp-server
         run: |
           npm ci
           npm run typecheck
           npm test
-      - name: Package and inspect release candidates
+      - name: Verify Rust catalogue parity and packaging scripts
+        if: steps.version_mode.outputs.mode == 'rc'
+        run: |
+          node --check scripts/package-release.mjs
+          node --check scripts/package-rust-rc.mjs
+          node mcp-rust/scripts/export-catalogue.mjs --check
+      - name: Package and inspect stable release assets
+        if: steps.version_mode.outputs.mode == 'stable'
         run: |
           if [[ "$GITHUB_REF" == refs/tags/* ]]; then
             node scripts/package-release.mjs "$GITHUB_REF_NAME"
           else
             node scripts/package-release.mjs
           fi
+      - name: Package and inspect isolated RC verification assets
+        if: steps.version_mode.outputs.mode == 'rc'
+        run: node scripts/package-release.mjs --rc --with-fabric
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: steps.version_mode.outputs.mode == 'stable'
         with:
           name: mechagent-bridge
           path: release-assets/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: steps.version_mode.outputs.mode == 'rc'
+        with:
+          name: mechagent-bridge-rc
+          path: release-assets-rc/
           if-no-files-found: error

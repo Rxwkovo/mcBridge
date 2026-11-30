@@ -1,6 +1,7 @@
 package dev.mcpfabric.neoforge;
 
-import com.google.gson.JsonObject;
+//? if <1.21.2 {
+/*import com.google.gson.JsonObject;
 import dev.mcpfabric.compatibility.CallerSessions;
 import dev.mcpfabric.compatibility.ProbeTasks;
 import dev.mcpfabric.compatibility.TickBudget;
@@ -12,9 +13,11 @@ import com.google.gson.JsonParser;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+*///?}
 
 /** Internal, server-thread-confined coordinator. No public RPC is registered for this class. */
-final class ProbeService implements AutoCloseable {
+//? if <1.21.2 {
+/*final class ProbeService implements AutoCloseable {
     record StartResult(String id,String failure) {
         static StartResult success(String id){return new StartResult(id,null);}
         static StartResult failure(String reason){return new StartResult(null,reason);}
@@ -135,3 +138,4 @@ final class ProbeService implements AutoCloseable {
     @Override public void close(){thread(); sessions.clear(); tasks.close(); snapshots.close();}
     private static JsonObject status(String value){var o=new JsonObject();o.addProperty("status",value);return o;}
 }
+*///?}

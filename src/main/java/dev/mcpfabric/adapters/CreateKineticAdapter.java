@@ -35,7 +35,7 @@ final class CreateKineticAdapter implements KineticObserver {
 			String version = CreateAdapterProvider.version(platform);
 			if (version == null) return status("create_not_loaded", "Create is not loaded in NeoForge.");
 			if (!"detected".equals(CreateAdapterProvider.status(platform))) {
-				JsonObject result = status("unsupported_version", "This adapter is verified against Create 6.0.10 only.");
+				JsonObject result = status("unsupported_version", "This adapter requires Create 6.0.0-6.0.10 on 1.21.1 NeoForge.");
 				result.addProperty("createVersion", version);
 				return result;
 			}

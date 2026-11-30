@@ -1,6 +1,7 @@
 package dev.mcpfabric.neoforge;
 
-import com.google.gson.*;
+//? if <1.21.2 {
+/*import com.google.gson.*;
 import dev.mcpfabric.McpFabric;
 import dev.mcpfabric.ServerHolder;
 import dev.mcpfabric.bridge.*;
@@ -10,9 +11,11 @@ import java.util.function.Supplier;
 import dev.mcpfabric.recipes.MaterialPlanner;
 import java.util.Map;
 import java.util.TreeMap;
+*///?}
 
 /** Experimental read-only recipe RPC. Graph work uses copied metadata outside the server thread. */
-final class RecipeHandlers {
+//? if <1.21.2 {
+/*final class RecipeHandlers {
 	private static final Gson JSON = new Gson();
 	interface Action<T> { T run(RuntimeRecipeIndex index) throws RpcException; }
 	static <T> T onServer(RpcContext ctx,Supplier<RuntimeRecipeIndex> service,Action<T> action) throws RpcException {
@@ -104,3 +107,4 @@ final class RecipeHandlers {
 		return target;
 	}
 }
+*///?}

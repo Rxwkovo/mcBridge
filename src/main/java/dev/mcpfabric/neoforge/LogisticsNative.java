@@ -1,6 +1,7 @@
 package dev.mcpfabric.neoforge;
 
-import dev.mcpfabric.handlers.support.Levels;
+//? if <1.21.2 {
+/*import dev.mcpfabric.handlers.support.Levels;
 import dev.mcpfabric.recipes.MaterialProvenance;
 import java.lang.reflect.Field;
 import java.util.List;
@@ -16,9 +17,11 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.neoforged.neoforge.fluids.capability.templates.FluidTank;
+*///?}
 
 /** Version-pinned native reads over explicitly scoped, currently loaded positions. */
-final class LogisticsNative {
+//? if <1.21.2 {
+/*final class LogisticsNative {
 	static final String CHUTE = ExecutionNative.ROOT + "logistics.chute.ChuteBlockEntity";
 	static final String BELT = ExecutionNative.ROOT + "kinetics.belt.BeltBlockEntity";
 	static final String FUNNEL = ExecutionNative.ROOT + "logistics.funnel.FunnelBlockEntity";
@@ -207,3 +210,4 @@ final class LogisticsNative {
 		return Map.of("status", "unknown");
 	}
 }
+*///?}

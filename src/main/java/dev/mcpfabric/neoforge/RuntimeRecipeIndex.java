@@ -1,6 +1,7 @@
 package dev.mcpfabric.neoforge;
 
-import dev.mcpfabric.recipes.ProcessRecipe;
+//? if <1.21.2 {
+/*import dev.mcpfabric.recipes.ProcessRecipe;
 import dev.mcpfabric.recipes.FactoryPlanJobs;
 import dev.mcpfabric.recipes.ProductionGraph;
 import dev.mcpfabric.recipes.RecipeGraphJobs;
@@ -11,9 +12,11 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import java.util.*;
 import java.util.concurrent.*;
+*///?}
 
 /** Server-thread copy, then immutable-only worker indexing. Reload abandons all old work. */
-public final class RuntimeRecipeIndex implements AutoCloseable {
+//? if <1.21.2 {
+/*public final class RuntimeRecipeIndex implements AutoCloseable {
 	// The reference full pack reaches 17k recipes. This is an estimate, not a JVM heap bound.
 	static final long MAX_METADATA_BYTES = 64L * 1024 * 1024;
 	private final MinecraftServer server;
@@ -130,3 +133,4 @@ public final class RuntimeRecipeIndex implements AutoCloseable {
 	private void checkThread() { if (!server.isSameThread()) throw new IllegalStateException("server thread required"); }
 	@Override public void close() { checkThread(); invalidate(); graphJobs.close(); if (plans != null) plans.close(); worker.shutdownNow(); state = "closed"; }
 }
+*///?}

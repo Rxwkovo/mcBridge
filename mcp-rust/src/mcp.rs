@@ -676,11 +676,24 @@ impl ServerHandler for Mcp {
             }
             strip_extra(&tool.schema, &mut args);
             let def = &tool.definition;
+            if matches!(
+                def.method.as_str(),
+                "session.join" | "supervised.enterWorld" | "supervised.leaveWorld"
+            ) && let Some(rt) = &self.session.extensions.runtime
+            {
+                rt.reset_world();
+            }
             let reply = if def.supervised {
                 self.supervisor.call(&def.method, args).await
             } else {
                 self.bridge.call(&def.method, args).await
             };
+            if def.method == "screen.get"
+                && reply.as_ref().is_ok_and(|v| v["inWorld"] == json!(false))
+                && let Some(rt) = &self.session.extensions.runtime
+            {
+                rt.reset_world();
+            }
             match reply {
                 Ok(reply) if def.kind.as_deref() == Some("image") => {
                     crate::screenshots::result(reply)

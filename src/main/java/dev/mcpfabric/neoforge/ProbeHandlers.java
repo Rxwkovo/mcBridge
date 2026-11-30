@@ -1,6 +1,7 @@
 package dev.mcpfabric.neoforge;
 
-import com.google.gson.JsonObject;
+//? if <1.21.2 {
+/*import com.google.gson.JsonObject;
 import dev.mcpfabric.McpFabric;
 import dev.mcpfabric.ServerHolder;
 import dev.mcpfabric.bridge.MainThread;
@@ -11,9 +12,11 @@ import dev.mcpfabric.handlers.support.Levels;
 import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
+*///?}
 
 /** Explicitly opt-in experimental RPC, not exposed as an MCP tool. */
-final class ProbeHandlers {
+//? if <1.21.2 {
+/*final class ProbeHandlers {
     private ProbeHandlers() {}
     private interface Action { JsonObject run(MinecraftServer server,ProbeService service) throws RpcException; }
     private static JsonObject run(RpcContext ctx,Supplier<ProbeService> service,Action action) throws RpcException {
@@ -53,3 +56,4 @@ final class ProbeHandlers {
         }));
     }
 }
+*///?}

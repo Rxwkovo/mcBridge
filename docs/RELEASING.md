@@ -9,3 +9,35 @@ GitHub is the distribution channel for v1.0. The supported build target is `:1.2
 5. Check the public release, download each asset and verify `SHA256SUMS.txt`. Keep the upstream MIT notice with distributions. Keep installation media, credentials, real logs and worlds out of source and release assets.
 
 Select the stable tag in the manual GitHub Release workflow to retry it. Use `Build and verify` to validate untagged code. Neither workflow uses a Modrinth, npm publishing or MCP Registry credential.
+
+## Rust Windows RC (`mcbridge.exe`) and RC CI Isolation
+
+The release-candidate verification path is strictly isolated from the v1.0 stable GitHub Release path:
+
+- **Stable v1.0 releases** use `scripts/package-release.mjs` (default mode, requiring pure `\d+\.\d+\.\d+` in `gradle.properties`, `mcp-server/package.json`, and `mcp-server/package-lock.json`) -> `release-assets/` -> CI artifact `mechagent-bridge`. `.github/workflows/release.yml` accepts only stable `vX.Y.Z` tags (`!v*-*`, `!v*+*`) and rejects prerelease tags or prerelease `mod_version` values via `.github/workflows/build.yml` (`workflow_call` / `refs/tags/*` guard).
+- **RC Java/TS CI verification** (`.github/workflows/build.yml` when `mod_version` matches `\d+\.\d+\.\d+-rc\.[1-9]\d*`) builds and tests `:1.21.1:build` and `:1.21.1-neoforge:build`, runs `mcp-server` `typecheck` and `test`, verifies `mcp-rust/scripts/export-catalogue.mjs --check`, and runs `node scripts/package-release.mjs --rc --with-fabric` to emit `release-assets-rc/` (`RC-BUILD-INFO.json` with `prerelease: true`, `stableRelease: false`, plus `SHA256SUMS.txt`), uploaded only as the `mechagent-bridge-rc` CI artifact. `--rc` refuses to write into `release-assets/`.
+- **RC Rust Windows build** (`.github/workflows/rust-rc.yml` + `scripts/package-rust-rc.mjs`) verifies cross-component version alignment across `mcp-rust/Cargo.toml`, `mcp-rust/Cargo.lock`, `gradle.properties`, `mcp-server/package.json`, and `mcp-server/package-lock.json`, refuses `release-assets/`, and outputs to `release-assets-rust/`. For `v1.1.0-rc.1`, all five metadata files carry `1.1.0-rc.1`. `mcbridge.exe` embeds the Web UI (`mcp-rust/web/`), dashboard HTML, MCP catalogue, SQLite, and QuickJS, so the packaged runtime needs no Node.js installation.
+
+From a clean checkout of a fixed commit on Windows (with Rust >= 1.85 for `edition = "2024"`, target C toolchain such as `x86_64-pc-windows-msvc`, Java 21+ for deterministic `jar` ZIP timestamps, and Node >= 22.16 for the TypeScript contract/parity test drivers and packaging script):
+
+1. Check the packaging script and verify the checked-in Rust catalogue matches TypeScript:
+   - `node --check scripts/package-rust-rc.mjs`
+   - `npm --prefix mcp-server ci`
+   - `npm --prefix mcp-server run typecheck`
+   - `npm --prefix mcp-server test`
+   - `node mcp-rust/scripts/export-catalogue.mjs --check`
+2. Run Rust tests and build the release binary with locked dependencies (`CARGO_INCREMENTAL=0`):
+   - `cargo test --locked --target x86_64-pc-windows-msvc --manifest-path mcp-rust/Cargo.toml`
+   - `cargo build --locked --release --target x86_64-pc-windows-msvc --manifest-path mcp-rust/Cargo.toml`
+3. Verify the release executable with Node removed from the child `PATH`:
+   - `node mcp-rust/scripts/test-parity.mjs mcp-rust/target/x86_64-pc-windows-msvc/release/mcbridge.exe`
+   - `node mcp-rust/scripts/test-agent.mjs mcp-rust/target/x86_64-pc-windows-msvc/release/mcbridge.exe`
+   - `node mcp-rust/scripts/test-session.mjs mcp-rust/target/x86_64-pc-windows-msvc/release/mcbridge.exe`
+   - `node mcp-rust/scripts/test-daemon.mjs mcp-rust/target/x86_64-pc-windows-msvc/release/mcbridge.exe`
+4. Package to a non-existent `release-assets-rust/` directory and verify checksums, commit metadata, `LICENSE`, and ZIP contents:
+   - `node scripts/package-rust-rc.mjs --target x86_64-pc-windows-msvc --require-clean`
+   - `node scripts/package-rust-rc.mjs --verify release-assets-rust --require-clean`
+
+Official RC packaging requires `--require-clean` on a clean Git checkout and never alters Git identity or forges a commit SHA. When invoked without `--require-clean` on a dirty worktree or non-Git snapshot, `scripts/package-rust-rc.mjs` produces an explicitly marked informal diagnostic bundle (`*-diagnostic.exe`, `*-diagnostic.zip`, `DIAGNOSTIC-NOTICE.txt`, and `BUILD-INFO.json` with `officialCandidate: false`, `classification: "informal-diagnostic"`), which `--verify --require-clean` rejects.
+
+The independent [.github/workflows/rust-rc.yml](../.github/workflows/rust-rc.yml) workflow runs these steps on `windows-latest` and uploads `mechagent-bridge-rust-windows-rc` as a CI artifact without publishing a GitHub Release. Compare `BUILD-INFO.json` (`commit`, `target`, `rustc`, `binarySha256`) and `SHA256SUMS.txt` when reproducing the build from a clean checkout, and track pending real-game smoke checks in [the v1.1.0-rc.1 checklist](release/v1.1.0-rc.1-checklist.md).

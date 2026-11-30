@@ -1,6 +1,7 @@
 package dev.mcpfabric.neoforge;
 
-import dev.mcpfabric.McpFabric;
+//? if <1.21.2 {
+/*import dev.mcpfabric.McpFabric;
 import dev.mcpfabric.compatibility.ProbeTasks;
 import dev.mcpfabric.recipes.ExecutionEvidence;
 import dev.mcpfabric.recipes.ProcessRecipe;
@@ -20,9 +21,11 @@ import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.level.block.entity.BarrelBlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+*///?}
 
 /** Owner-bound, sample-on-request evidence leases. Only watched native output paths emit events. */
-final class ExecutionEvidenceService implements AutoCloseable {
+//? if <1.21.2 {
+/*final class ExecutionEvidenceService implements AutoCloseable {
 	static final long TTL = 60_000_000_000L;
 	private static final int EVENT_CAP = 64;
 	private static final long RESERVATION = 768 * 1024;
@@ -90,18 +93,22 @@ final class ExecutionEvidenceService implements AutoCloseable {
 		return McpFabric.config().enableRegistryRead && McpFabric.config().enableVision && McpFabric.readCredentialIsActive(owner);
 	}
 	@Override public void close() { tasks.close(); }
+*///?}
 
 	/** Called after a successful, non-simulated BasinRecipe apply with the actual accepted stacks. */
-	void produced(ServerLevel level, BlockEntity basin, Recipe<?> recipe, List<ExecutionNative.Stock> stacks) {
+//? if <1.21.2 {
+	/*void produced(ServerLevel level, BlockEntity basin, Recipe<?> recipe, List<ExecutionNative.Stock> stacks) {
 		tasks.visit(w -> {
 			if (w.basin.get() == basin && authorized(w.owner) && w.valid(level)
 					&& level.getRecipeManager().byKey(ResourceLocation.parse(w.recipeId)).map(h -> h.value() == recipe).orElse(false))
 				w.append(level, "output_produced", "Create BasinRecipe.apply success and committed item list", w.recipeId, stacks);
 		});
 	}
+*///?}
 
 	/** Called after a real native spout insertion. Recipe provenance is not assigned to unlabelled buffers. */
-	void delivered(ServerLevel level, BlockEntity basin, BlockPos target, ExecutionNative.Stock stack) {
+//? if <1.21.2 {
+	/*void delivered(ServerLevel level, BlockEntity basin, BlockPos target, ExecutionNative.Stock stack) {
 		tasks.visit(w -> {
 			if (w.basin.get() == basin && target.equals(w.receiverPos) && w.receiver.get() != null
 					&& authorized(w.owner) && w.valid(level))
@@ -222,3 +229,4 @@ final class ExecutionEvidenceService implements AutoCloseable {
 
 	private static List<Integer> point(BlockPos pos) { return List.of(pos.getX(), pos.getY(), pos.getZ()); }
 }
+*///?}

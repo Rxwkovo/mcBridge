@@ -1,6 +1,7 @@
 package dev.mcpfabric.neoforge;
 
-import com.google.gson.Gson;
+//? if <1.21.2 {
+/*import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import dev.mcpfabric.McpFabric;
@@ -22,9 +23,11 @@ import java.util.List;
 import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
+*///?}
 
 /** Opt-in RPC layer. Read authorization and all world reads are checked on the server thread. */
-final class FeasibilityHandlers {
+//? if <1.21.2 {
+/*final class FeasibilityHandlers {
 	private static final Gson JSON = new Gson();
 	private record Position(String dimension, BlockPos pos) {}
 
@@ -109,7 +112,7 @@ final class FeasibilityHandlers {
 				Status world = Status.unknown;
 				if (positions.containsKey(recipe.id()) && MachineSemantics.nativeContract(recipe)
 						&& !MachineSemantics.requirement(recipe.type()).alternatives().isEmpty()
-						&& "detected".equals(CreateAdapterProvider.status(McpFabric.platform()))) {
+						&& CreateAdapterProvider.isVerifiedRuntime(McpFabric.platform())) {
 					var location = locations.get(recipe.id());
 					var server = ServerHolder.get();
 					var level = Levels.resolve(server, location.dimension());
@@ -211,3 +214,4 @@ final class FeasibilityHandlers {
 		return new Position(dimension, new BlockPos(x, y, z));
 	}
 }
+*///?}

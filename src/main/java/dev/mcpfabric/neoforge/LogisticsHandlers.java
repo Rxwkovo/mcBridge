@@ -1,6 +1,7 @@
 package dev.mcpfabric.neoforge;
 
-import com.google.gson.Gson;
+//? if <1.21.2 {
+/*import com.google.gson.Gson;
 import com.google.gson.JsonObject;
 import dev.mcpfabric.McpFabric;
 import dev.mcpfabric.ServerHolder;
@@ -14,8 +15,10 @@ import java.util.ArrayList;
 import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
+*///?}
 
-final class LogisticsHandlers {
+//? if <1.21.2 {
+/*final class LogisticsHandlers {
 	private static final Gson JSON = new Gson();
 	static boolean enabled() { return ExecutionEvidenceHandlers.enabled() && Boolean.getBoolean("mechagent.experimentalMaterialProvenance"); }
 	static boolean closureEnabled() { return enabled() && Boolean.getBoolean("mechagent.experimentalLogisticsClosure"); }
@@ -32,6 +35,7 @@ final class LogisticsHandlers {
 			body.addProperty("adapterVersion", "Create 6.0.10 / NeoForge");
 			String create = CreateAdapterProvider.status(McpFabric.platform());
 			if (!create.equals("detected")) { body.addProperty("status", create); return body; }
+			if (!CreateAdapterProvider.isVerifiedRuntime(McpFabric.platform())) { body.addProperty("status", "unsupported_version"); return body; }
 			var service = NeoForgeEntrypoint.logistics();
 			if (service == null) throw RpcException.unavailable("Material provenance service unavailable.");
 			String mode = ctx.getString("mode");
@@ -111,3 +115,4 @@ final class LogisticsHandlers {
 		}));
 	}
 }
+*///?}
