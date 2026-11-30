@@ -1,0 +1,9 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "dev.mcpfabric.neoforge.execution",
+  "plugin": "dev.mcpfabric.neoforge.execution.ExecutionMixinGate",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": ["BasinOperatorMixin", "BasinOutputMixin", "ChuteLogisticsMixin", "BeltFunnelLogisticsMixin", "FluidLogisticsMixin", "BeltDeliveryLogisticsMixin"],
+  "injectors": {"defaultRequire": 0}
+}

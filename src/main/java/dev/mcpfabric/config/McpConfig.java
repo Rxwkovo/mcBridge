@@ -23,17 +23,17 @@ public final class McpConfig {
 	public String host = "127.0.0.1";
 	public int port = 25599;
 	/** Shared secret required in the Authorization: Bearer header. */
-	public String token = "";
+	public volatile String token = "";
 	/**
 	 * When false, any program on this machine can use the bridge without the token. Web pages are still
 	 * refused (they send an Origin header), but binding to loopback alone would not stop them.
 	 */
-	public boolean requireAuth = true;
+	public volatile boolean requireAuth = true;
 	/**
 	 * A second bearer token that may only read the game (ReadAccess): give it to an observer, a
 	 * dashboard or a model that should watch but not act. Generated on first run.
 	 */
-	public String readToken = "";
+	public volatile String readToken = "";
 
 	/** Max time a single RPC may block the game thread before timing out. */
 	public int callTimeoutMs = 8000;
@@ -65,12 +65,17 @@ public final class McpConfig {
 	/** Allow discovery of registered block definitions, independently of world observation. */
 	public boolean enableRegistryRead = true;
 	/** Full-token authority. Unknown modes fail closed; readToken remains observation-only. */
-	public String accessMode = "READ_ONLY";
-	public boolean allowAdmin = false;
+	public volatile String accessMode = "READ_ONLY";
+	public volatile boolean allowAdmin = false;
 	public int networkMemberLimit = 4096;
 	public int networkTickBudgetMicros = 1000;
 	public int networkNodesPerTick = 128;
 	public long networkGlobalBudgetBytes = 33554432L;
+	/** Exact block-owner/version/block/capability rules for the opt-in experimental probe. */
+	public List<ProbeRule> capabilityProbeRules = new ArrayList<>();
+	public static final class ProbeRule {
+		public String modId, version, blockId, capability, decision;
+	}
 	/** Generic control of game screens (ui.*). Off by default; also needs enablePlayerControl. */
 	public boolean enableUiControl = false;
 	/**

@@ -62,7 +62,12 @@ final class NeoForgePlatform implements Platform {
 	}
 
 	@Override
-	public boolean supportsFactoryMeter() { return dev.mcpfabric.neoforge.meterprobe.HopperProbe.supported(); }
+	public boolean supportsFactoryMeter() {
+		//? if <1.21.2 {
+		/*return dev.mcpfabric.neoforge.meterprobe.HopperProbe.supported();*/
+		//?} else
+		return false;
+	}
 
 	@Override
 	public JsonObject inspectBlockCapabilities(ServerLevel level, BlockPos pos) {

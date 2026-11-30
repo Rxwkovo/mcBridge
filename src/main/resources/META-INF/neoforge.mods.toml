@@ -28,3 +28,6 @@ side = "BOTH"
 
 [[mixins]]
 config = 'mechagent-meter.mixins.json'
+
+[[mixins]]
+config = 'mechagent-execution.mixins.json'

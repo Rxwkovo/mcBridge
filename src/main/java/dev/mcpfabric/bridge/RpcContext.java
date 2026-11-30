@@ -17,11 +17,23 @@ import java.util.List;
 public final class RpcContext {
 	private final String method;
 	private final JsonObject params;
+	private final RequestPrincipal principal;
+	private final String credentialId;
 
 	public RpcContext(String method, JsonObject params) {
+		this(method, params, RequestPrincipal.UNAUTHENTICATED, null);
+	}
+
+	RpcContext(String method, JsonObject params, RequestPrincipal principal, String credentialId) {
 		this.method = method;
 		this.params = params == null ? new JsonObject() : params;
+		this.principal = principal;
+		this.credentialId = credentialId;
 	}
+
+	public RequestPrincipal principal() { return principal; }
+	/** Opaque process-local credential identity; null for unauthenticated requests. Never log it. */
+	public String credentialId() { return credentialId; }
 
 	public String method() {
 		return method;
