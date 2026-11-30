@@ -58,6 +58,11 @@ public final class McpFabric {
 		return eventBus;
 	}
 
+	public static boolean readCredentialIsActive(String credentialId) {
+		return httpServer != null && config != null && httpServer.credentialIsActive(credentialId)
+				&& dev.mcpfabric.bridge.AccessPolicy.allowed(config.accessMode, config.allowAdmin, "world.inspectBlockEntity");
+	}
+
 	/** The supervised mode (#27): one session, finite authority and the action ledger. */
 	public static Supervisor supervisor() {
 		return supervisor;

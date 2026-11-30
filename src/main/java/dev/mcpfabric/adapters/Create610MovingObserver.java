@@ -202,7 +202,7 @@ final class Create610MovingObserver implements MovingStructureObserver {
 			out.addProperty("truncated", records.size() != map.size());
 			out.addProperty("capturedCount", records.size());
 			return page(level, id, snapshots.put(out.toString(), records), offset, limit);
-		} catch (ReflectiveOperationException | LinkageError | IllegalArgumentException e) {
+		} catch (ReflectiveOperationException | LinkageError | IllegalArgumentException | ClassCastException e) {
 			return envelope(level, "adapter_unavailable");
 		}
 	}

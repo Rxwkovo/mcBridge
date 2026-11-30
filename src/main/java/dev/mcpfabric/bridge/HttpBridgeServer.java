@@ -36,10 +36,14 @@ public final class HttpBridgeServer {
 	private final RpcRouter router;
 	private final EventBus events;
 	private final SseHub sse;
+	private final byte[] identitySalt = new byte[32];
+	private final AtomicInteger probeLeases = new AtomicInteger();
+	private final AtomicInteger probeRequests = new AtomicInteger();
 
 	private HttpServer http;
 
 	public HttpBridgeServer(McpConfig cfg, RpcRouter router, EventBus events, SseHub sse) {
+		new java.security.SecureRandom().nextBytes(identitySalt);
 		this.cfg = cfg;
 		this.router = router;
 		this.events = events;
@@ -61,6 +65,7 @@ public final class HttpBridgeServer {
 		http.createContext("/info", this::handleInfo);
 		http.createContext("/rpc", this::handleRpc);
 		http.createContext("/events", this::handleEvents);
+		if (Boolean.getBoolean("mechagent.experimentalCapabilityProbe")) http.createContext("/experimental/probe-lease", this::handleProbeLease);
 		http.start();
 
 		McpFabric.LOGGER.info("[mcpfabric] HTTP bridge listening on http://{}:{}", cfg.host, cfg.port);
@@ -131,8 +136,14 @@ public final class HttpBridgeServer {
 					"This token may only read the game; '" + method + "' needs the full token.", null)));
 			return;
 		}
-		JsonObject env = router.dispatch(method, params);
-		respond(ex, 200, Json.GSON.toJson(env));
+		RequestPrincipal principal = !cfg.requireAuth || cfg.token == null || cfg.token.isBlank()
+				? RequestPrincipal.UNAUTHENTICATED : access == Access.READ ? RequestPrincipal.READ : RequestPrincipal.FULL;
+		String credentialId = principal == RequestPrincipal.UNAUTHENTICATED ? null
+				: credentialIdentity(ex.getRequestHeaders().getFirst("Authorization"));
+		boolean probe=method!=null && method.startsWith("experimental.probe") && router.has(method);
+		if(probe){int count;do{count=probeRequests.get();if(count>=32){respond(ex,503,Json.GSON.toJson(Json.envelopeError("busy","Experimental probe request limit reached.",null)));return;}}while(!probeRequests.compareAndSet(count,count+1));}
+		try { JsonObject env = router.dispatch(method, params, principal, credentialId); respond(ex, 200, Json.GSON.toJson(env)); }
+		finally { if(probe)probeRequests.decrementAndGet(); }
 	}
 
 	private void handleEvents(HttpExchange ex) throws IOException {
@@ -167,6 +178,43 @@ public final class HttpBridgeServer {
 		} finally {
 			sse.unregister(sub);
 		}
+	}
+
+	/** Optional bounded lease: loss of the stream closes its experimental session. */
+	private void handleProbeLease(HttpExchange ex) throws IOException {
+		if (!"GET".equalsIgnoreCase(ex.getRequestMethod())) { respond(ex,405,"{}"); return; }
+		if (fromBrowser(ex)) return;
+		Access access=access(ex); if(access==null)return;
+		if(!cfg.requireAuth || cfg.token==null || cfg.token.isBlank()) { respond(ex,403,"{}"); return; }
+		String session=ex.getRequestHeaders().getFirst("X-MechAgent-Probe-Session");
+		if(session==null || session.length()!=43) { respond(ex,400,"{}"); return; }
+		RequestPrincipal principal=access==Access.READ?RequestPrincipal.READ:RequestPrincipal.FULL;
+		String credentialId=credentialIdentity(ex.getRequestHeaders().getFirst("Authorization"));
+		JsonObject params=new JsonObject();params.addProperty("session",session);
+		int count; do { count=probeLeases.get(); if(count>=8){respond(ex,503,"{}");return;} } while(!probeLeases.compareAndSet(count,count+1));
+		try {
+			if(!probeLeaseValid(params,principal,credentialId)) { respond(ex,403,"{}"); return; }
+			ex.getResponseHeaders().set("Content-Type","text/event-stream; charset=utf-8");
+			ex.getResponseHeaders().set("Cache-Control","no-store");
+			ex.sendResponseHeaders(200,0);
+			try(OutputStream out=ex.getResponseBody()){
+				long started=System.nanoTime();
+				while(System.nanoTime()-started<30_000_000_000L && probeLeaseValid(params,principal,credentialId)){writeSse(out,": lease\n\n");Thread.sleep(3000);}
+			}
+		} catch(IOException closed) {
+			// Expected when the client disconnects.
+		} catch(InterruptedException interrupted) { Thread.currentThread().interrupt(); }
+		finally {
+			probeLeases.decrementAndGet();
+			router.dispatch("experimental.probeClose",params,principal,credentialId);
+			ex.close();
+		}
+	}
+
+	private boolean probeLeaseValid(JsonObject params,RequestPrincipal principal,String credentialId) {
+		JsonObject result=router.dispatch("experimental.probeLeaseCheck",params,principal,credentialId);
+		return result.has("ok") && result.get("ok").getAsBoolean() && result.has("result") && result.get("result").isJsonObject()
+				&& result.getAsJsonObject("result").has("valid") && result.getAsJsonObject("result").get("valid").getAsBoolean();
 	}
 
 	// --- helpers -----------------------------------------------------------------------------
@@ -213,6 +261,22 @@ public final class HttpBridgeServer {
 		int r = 0;
 		for (int i = 0; i < x.length; i++) r |= x[i] ^ y[i];
 		return r == 0;
+	}
+
+	private String credentialIdentity(String authorization) {
+		try {
+			var digest = java.security.MessageDigest.getInstance("SHA-256");
+			digest.update(identitySalt);
+			return java.util.HexFormat.of().formatHex(digest.digest(authorization.getBytes(StandardCharsets.UTF_8)));
+		} catch (java.security.NoSuchAlgorithmException impossible) { throw new IllegalStateException(impossible); }
+	}
+
+	/** Used on the server thread to revoke long-lived experimental work after token changes. */
+	public boolean credentialIsActive(String id) {
+		if (id == null || !cfg.requireAuth || cfg.token == null || cfg.token.isBlank()) return false;
+		if (constantTimeEquals(id, credentialIdentity("Bearer " + cfg.token))) return true;
+		return cfg.readToken != null && !cfg.readToken.isBlank()
+				&& constantTimeEquals(id, credentialIdentity("Bearer " + cfg.readToken));
 	}
 
 	private static Set<String> parseTypeFilter(String query) {

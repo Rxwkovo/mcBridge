@@ -1,0 +1,13 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="MIT"
+[[mods]]
+modId="mechagent_f_verifier"
+version="1.0.0"
+displayName="Isolated logistics lease fixture"
+[[dependencies.mechagent_f_verifier]]
+modId="mcpfabric"
+type="required"
+versionRange="[1.0.0]"
+ordering="AFTER"
+side="SERVER"

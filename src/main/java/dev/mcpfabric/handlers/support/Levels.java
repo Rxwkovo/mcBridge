@@ -43,10 +43,14 @@ public final class Levels {
 	}
 
 	public static String dimensionId(Level level) {
+		return keyId(level.dimension());
+	}
+
+	public static String keyId(ResourceKey<?> key) {
 		//? if <1.21.11 {
-		return level.dimension().location().toString();
+		return key.location().toString();
 		//?} else
-		/*return level.dimension().identifier().toString();*/
+		/*return key.identifier().toString();*/
 	}
 
 	/** World spawn position. {@code getSharedSpawnPos()} became {@code getRespawnData().pos()} in 1.21.9. */
@@ -74,6 +78,18 @@ public final class Levels {
 		return property.getName(value);
 	}
 
+	public static JsonObject stateProperties(BlockState state) {
+		JsonObject props = new JsonObject();
+		//? if <26.1 {
+		Map<Property<?>, Comparable<?>> values = state.getValues();
+		for (Map.Entry<Property<?>, Comparable<?>> e : values.entrySet()) {
+			props.addProperty(e.getKey().getName(), propertyValue(e.getKey(), e.getValue()));
+		}
+		//?} else
+		/*state.getValues().forEach(v -> props.addProperty(v.property().getName(), v.valueName()));*/
+		return props;
+	}
+
 	public static JsonObject describeBlock(Level level, BlockPos pos, BlockState state) {
 		JsonObject o = new JsonObject();
 		o.addProperty("x", pos.getX());
@@ -83,20 +99,8 @@ public final class Levels {
 		o.addProperty("air", state.isAir());
 		o.addProperty("liquid", !state.getFluidState().isEmpty());
 
-		//? if <26.1 {
-		Map<Property<?>, Comparable<?>> values = state.getValues();
-		if (!values.isEmpty()) {
-			JsonObject props = new JsonObject();
-			for (Map.Entry<Property<?>, Comparable<?>> e : values.entrySet()) {
-				props.addProperty(e.getKey().getName(), propertyValue(e.getKey(), e.getValue()));
-			}
-			o.add("properties", props);
-		}
-		//?} else {
-		/*JsonObject props = new JsonObject();
-		state.getValues().forEach(v -> props.addProperty(v.property().getName(), v.valueName()));
+		JsonObject props = stateProperties(state);
 		if (props.size() > 0) o.add("properties", props);
-		*///?}
 		return o;
 	}
 }

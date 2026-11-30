@@ -1,0 +1,15 @@
+import {spawn} from 'node:child_process';import fs from 'node:fs/promises';import assert from 'node:assert/strict';
+const c=JSON.parse(await fs.readFile('server/config/mcpfabric.config.json','utf8'));if(!c.requireAuth||!c.readToken)throw Error('test auth required');
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+function start(args){const p=spawn(process.execPath,['run-isolated.mjs','--enable-hardening-rpc',...args],{stdio:['ignore','pipe','pipe'],windowsHide:true});let out='';p.stdout.on('data',d=>out+=d);p.stderr.on('data',d=>out+=d);return {done:new Promise((resolve,reject)=>{p.once('error',reject);p.once('close',code=>code===0?resolve(JSON.parse(out)):reject(Error('isolated run failed')));})};}
+async function fresh(after){for(let i=0;i<400;i++){try{let st=await fs.stat('server/v11-probe-fixture.json');if(st.mtimeMs>=after-1000)return JSON.parse(await fs.readFile('server/v11-probe-fixture.json','utf8'));}catch{}await sleep(250);}throw Error('fresh fixture missing');}
+async function call(method,params={}){const r=await fetch(`http://127.0.0.1:${c.port}/rpc`,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+c.readToken},body:JSON.stringify({method,params}),signal:AbortSignal.timeout(10000)});return {http:r.status,...await r.json()};}
+async function retry(method,params={}){for(let i=0;i<30;i++){const r=await call(method,params);if(r.ok)return r;assert.equal(r.error.code,'budget_exhausted');await sleep(60);}throw Error('creation budget stayed exhausted');}
+let firstAt=Date.now(),first=start([]),f=await fresh(firstAt),a=await retry('experimental.probeOpen');assert.equal(a.ok,true);let session=a.result.session,p=f.snapshot;
+let created=await retry('experimental.probeCreate',{session,dimension:p.dimension,x:p.x,y:p.y,z:p.z});assert.equal(created.ok,true);let page,sequence=0;
+for(let i=0;i<60;i++){page=await call('experimental.probeNext',{session,job:created.result.job,sequence});if(page.result.status==='complete')break;if(page.result.status==='budget_exhausted')await sleep(60);else {assert.equal(page.result.status,'partial');sequence=page.result.next_sequence;}}
+assert.equal(page.result.status,'complete');let snapshot=page.result.snapshot_id;assert.equal((await call('experimental.probeSnapshot',{session,snapshot})).result.cache_status,'cached');
+const firstRun=await first.done;let secondAt=Date.now(),second=start(['--reuse-world','--preserve-devices']);await fresh(secondAt);
+const old=await call('experimental.probeSnapshot',{session,snapshot});assert.equal(old.result.status,'unauthorized');const next=await retry('experimental.probeOpen');assert.equal(next.ok,true);assert.notEqual(next.result.session,session);await call('experimental.probeClose',{session:next.result.session});
+const secondRun=await second.done;assert.equal(firstRun.level,secondRun.level);
+let result={first_run:firstRun.runId,second_run:secondRun.runId,same_isolated_world:true,previous_snapshot_after_restart:old.result.status,new_session_distinct:true};await fs.writeFile('rpc-restart-result.json',JSON.stringify(result,null,2));console.log(JSON.stringify(result));
