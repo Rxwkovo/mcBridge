@@ -1,0 +1,337 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mechagent:factory_plan:v0",
+  "title": "Factory Planner v0 plan payload",
+  "type": "object",
+  "required": [
+    "schema",
+    "epoch",
+    "target",
+    "indexStatus",
+    "status",
+    "dependencyGraph",
+    "candidates",
+    "totalProducers",
+    "capacityFormula",
+    "scope"
+  ],
+  "properties": {
+    "schema": {
+      "const": "mechagent:factory_plan/v0"
+    },
+    "epoch": {
+      "type": "string",
+      "pattern": "^-?[0-9]+$"
+    },
+    "target": {
+      "type": "object",
+      "required": [
+        "resource",
+        "quantity",
+        "per",
+        "seconds"
+      ],
+      "properties": {
+        "resource": {
+          "$ref": "#/$defs/resource"
+        },
+        "quantity": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000000
+        },
+        "per": {
+          "enum": [
+            "second",
+            "minute",
+            "hour"
+          ]
+        },
+        "seconds": {
+          "enum": [
+            1,
+            60,
+            3600
+          ]
+        }
+      }
+    },
+    "indexStatus": {
+      "enum": [
+        "ready",
+        "partial",
+        "truncated"
+      ]
+    },
+    "status": {
+      "enum": [
+        "candidates",
+        "partial",
+        "partial_compute_budget",
+        "no_candidate_in_current_index"
+      ]
+    },
+    "dependencyGraph": {
+      "type": "object",
+      "required": [
+        "epoch",
+        "routes",
+        "frontier",
+        "traversalStatus",
+        "truncated"
+      ],
+      "properties": {
+        "epoch": {
+          "type": "string"
+        },
+        "routes": {
+          "type": "array",
+          "maxItems": 96
+        },
+        "frontier": {
+          "type": "array",
+          "maxItems": 128
+        },
+        "traversalStatus": {
+          "type": "string"
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      }
+    },
+    "candidates": {
+      "type": "array",
+      "maxItems": 4,
+      "items": {
+        "$ref": "#/$defs/candidate"
+      }
+    },
+    "totalProducers": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 32768
+    },
+    "nextProducerOffset": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 32768
+    },
+    "powerBudgetSu": {
+      "type": "number",
+      "minimum": 0
+    },
+    "candidateArea": {
+      "type": "object",
+      "required": [
+        "dimension",
+        "minimum",
+        "maximum"
+      ]
+    },
+    "capacityFormula": {
+      "type": "string"
+    },
+    "scope": {
+      "type": "string"
+    }
+  },
+  "$defs": {
+    "resource": {
+      "type": "string",
+      "pattern": "^(item|fluid):",
+      "maxLength": 270
+    },
+    "quantities": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "integer",
+        "minimum": 0
+      }
+    },
+    "stage": {
+      "type": "object",
+      "required": [
+        "recipe",
+        "decoder",
+        "metadataStatus",
+        "process",
+        "inputs",
+        "outputs",
+        "conditions",
+        "orderedRecipeSteps",
+        "unknownFields",
+        "capacityParameters"
+      ],
+      "properties": {
+        "recipe": {
+          "type": "string"
+        },
+        "decoder": {
+          "type": "string"
+        },
+        "metadataStatus": {
+          "type": "string"
+        },
+        "process": {
+          "type": "array"
+        },
+        "inputs": {
+          "type": "array"
+        },
+        "outputs": {
+          "type": "array"
+        },
+        "conditions": {
+          "type": "object"
+        },
+        "orderedRecipeSteps": {
+          "type": "array"
+        },
+        "unknownFields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "capacityParameters": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "intervalBatches": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "edge": {
+      "type": "object",
+      "required": [
+        "from",
+        "to",
+        "resourceChoices",
+        "quantity",
+        "quantityBasis",
+        "direction",
+        "evidence"
+      ],
+      "properties": {
+        "from": {
+          "type": "string"
+        },
+        "to": {
+          "type": "string"
+        },
+        "resourceChoices": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/resource"
+          }
+        },
+        "quantity": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "quantityBasis": {
+          "type": "string"
+        },
+        "direction": {
+          "type": "string"
+        },
+        "evidence": {
+          "type": "string"
+        }
+      }
+    },
+    "candidate": {
+      "type": "object",
+      "required": [
+        "producer",
+        "status",
+        "stages",
+        "bom",
+        "immediateInputBill",
+        "unallocatedInitialMaterials",
+        "externalNetRequirement",
+        "cyclicFeedPerBatch",
+        "cyclicOpeningShortfall",
+        "probability",
+        "logistics",
+        "checks"
+      ],
+      "properties": {
+        "producer": {
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "constraint_blocked",
+            "candidate_requires_validation"
+          ]
+        },
+        "stages": {
+          "type": "array",
+          "maxItems": 24,
+          "items": {
+            "$ref": "#/$defs/stage"
+          }
+        },
+        "bom": {
+          "type": "object",
+          "required": [
+            "status",
+            "rawInputs",
+            "unresolved",
+            "recipeBatches",
+            "accounting"
+          ]
+        },
+        "immediateInputBill": {
+          "$ref": "#/$defs/quantities"
+        },
+        "unallocatedInitialMaterials": {
+          "$ref": "#/$defs/quantities"
+        },
+        "externalNetRequirement": {
+          "$ref": "#/$defs/quantities"
+        },
+        "cyclicFeedPerBatch": {
+          "$ref": "#/$defs/quantities"
+        },
+        "cyclicOpeningShortfall": {
+          "$ref": "#/$defs/quantities"
+        },
+        "probability": {
+          "type": "object",
+          "required": [
+            "recipe",
+            "status",
+            "model",
+            "assumptions",
+            "unresolved"
+          ]
+        },
+        "logistics": {
+          "type": "array",
+          "maxItems": 96,
+          "items": {
+            "$ref": "#/$defs/edge"
+          }
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "state",
+              "evidence"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

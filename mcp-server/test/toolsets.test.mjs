@@ -9,7 +9,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 
 // Runs against the compiled server: npm run build first (npm test does).
-import { TOOLS } from "../dist/tools.js";
+import { TOOLS, EXPERIMENTAL_RECIPE_TOOLS } from "../dist/tools.js";
 import { AGENT_TOOLS } from "../dist/agent/tools.js";
 import { SCRIPT_TOOLS } from "../dist/script/tools.js";
 import { DASHBOARD_TOOLS } from "../dist/dashboard/register.js";
@@ -37,7 +37,7 @@ test("parseToolsets: empty means all, info is always in, unknown names fail", ()
   assert.throws(() => parseToolsets("play,wrold"), /unknown tool set "wrold"/);
 });
 
-async function listTools(toolsets) {
+async function listTools(toolsets, experimentalRecipes = false) {
   const transport = new StdioClientTransport({
     command: process.execPath,
     args: [serverEntry],
@@ -47,6 +47,7 @@ async function listTools(toolsets) {
       MCPFABRIC_TOKEN: "t",
       MCPFABRIC_TOOLSETS: toolsets,
       MCPFABRIC_DATA_DIR: mkdtempSync(join(tmpdir(), "mcpfabric-toolsets-")),
+      MECHAGENT_EXPERIMENTAL_RECIPES: experimentalRecipes ? "true" : "false",
     },
     stderr: "ignore",
   });
@@ -84,4 +85,15 @@ test("readonly serves only the tools that just read", async () => {
   }
   assert.ok(names.includes("get_block") && names.includes("agent_brief"));
   assert.ok(!names.includes("set_block") && !names.includes("run_command") && !names.includes("travel_to"));
+});
+
+test("recipe intelligence requires explicit opt-in and respects the world tool group", async () => {
+  const names = EXPERIMENTAL_RECIPE_TOOLS.map(t => t.name);
+  const defaults = await listTools("world,readonly");
+  assert.ok(names.every(n => !defaults.includes(n)));
+  const enabled = await listTools("world,readonly", true);
+  assert.ok(names.every(n => enabled.includes(n)));
+  const hidden = await listTools("info", true);
+  assert.ok(names.every(n => !hidden.includes(n)));
+  assert.ok(EXPERIMENTAL_RECIPE_TOOLS.every(t => t.annotations.readOnlyHint));
 });

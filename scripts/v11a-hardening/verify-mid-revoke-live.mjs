@@ -1,0 +1,12 @@
+import fs from 'node:fs/promises';import assert from 'node:assert/strict';
+const runStarted=JSON.parse(await fs.readFile('server/current-run.json','utf8')).startedAt;
+const started=Date.now(),c=JSON.parse(await fs.readFile('server/config/mcpfabric.config.json','utf8'));if(!c.requireAuth||!c.readToken)throw Error('isolated auth required');
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));let fixture;while(Date.now()-started<90000){try{let st=await fs.stat('server/v11-probe-fixture.json');if(st.mtimeMs>=runStarted-1000){fixture=JSON.parse(await fs.readFile('server/v11-probe-fixture.json','utf8'));break;}}catch{}await sleep(250);}if(!fixture)throw Error('fixture missing');
+async function call(method,params={}){const r=await fetch(`http://127.0.0.1:${c.port}/rpc`,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+c.readToken},body:JSON.stringify({method,params}),signal:AbortSignal.timeout(10000)});return {http:r.status,...await r.json()};}
+async function retry(method,params={}){for(let i=0;i<30;i++){const r=await call(method,params);if(r.ok)return r;assert.equal(r.error.code,'budget_exhausted');await sleep(60);}throw Error('creation budget stayed exhausted');}
+const opened=await retry('experimental.probeOpen'),session=opened.result.session,p=fixture.snapshot;
+const created=await retry('experimental.probeCreate',{session,dimension:p.dimension,x:p.x,y:p.y,z:p.z});assert.equal(created.ok,true);
+let sequence=0,offset=0;while(offset<18){const page=await call('experimental.probeNext',{session,job:created.result.job,sequence});assert.equal(page.ok,true);if(page.result.status==='budget_exhausted'){await sleep(60);continue;}assert.equal(page.result.status,'partial');sequence=page.result.next_sequence;offset=page.result.next_offset;}
+assert.equal(offset,18);await fs.writeFile('server/slow-revoke.trigger','configure isolated provider');for(let i=0;i<100;i++){try{await fs.stat('server/slow-revoke.trigger');}catch{break;}await sleep(50);}
+const response=await call('experimental.probeNext',{session,job:created.result.job,sequence});assert.equal(response.http,200);assert.equal(response.result.status,'unauthorized');assert.equal(Object.hasOwn(response.result,'views'),false);
+const result={prior_offset:offset,response_status:response.result.status,no_views_returned:true};await fs.writeFile('rpc-mid-revoke-result.json',JSON.stringify(result,null,2));console.log(JSON.stringify(result));

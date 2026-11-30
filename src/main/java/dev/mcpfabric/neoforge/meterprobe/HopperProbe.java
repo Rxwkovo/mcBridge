@@ -1,6 +1,7 @@
 package dev.mcpfabric.neoforge.meterprobe;
 
-import dev.mcpfabric.McpFabric;
+//? if <1.21.2 {
+/*import dev.mcpfabric.McpFabric;
 import dev.mcpfabric.telemetry.HopperTransferEvidence;
 import dev.mcpfabric.telemetry.TransferCallScope;
 import dev.mcpfabric.telemetry.FactoryTelemetry;
@@ -11,17 +12,32 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.Hopper;
 import net.minecraft.world.level.block.entity.HopperBlockEntity;
 import net.neoforged.neoforge.items.IItemHandler;
+*///?}
 import java.util.*;
 
 /** Diagnostic-only probe; never changes inventory and is inactive without an explicit JVM flag. */
 public final class HopperProbe {
-	public static boolean supported() {
-		try { return ModList.get().getModContainerById("create").map(m -> m.getModInfo().getVersion().toString().equals("6.0.10")).orElse(false)
-				&& ModList.get().getModContainerById("neoforge").map(m -> m.getModInfo().getVersion().toString().equals("21.1.248")).orElse(false); }
-		catch (RuntimeException | LinkageError e) { return false; }
+	/** Strictly retain only live-verified MC/Create/NeoForge combinations; never guess 6.0.0-6.0.9 or 26.1. */
+	private static final Set<String> VERIFIED_CREATE_VERSIONS = Set.of("6.0.10");
+	private static final Set<String> VERIFIED_NEOFORGE_VERSIONS = Set.of("21.1.248");
+
+	static boolean supports(String minecraft, String create, String neoforge) {
+		return "1.21.1".equals(minecraft)
+			&& create != null && VERIFIED_CREATE_VERSIONS.contains(create)
+			&& neoforge != null && VERIFIED_NEOFORGE_VERSIONS.contains(neoforge);
+	}
+
+	private HopperProbe() {}
+	//? if <1.21.2 {
+	/*public static boolean supported() {
+		try {
+			String mc = ModList.get().getModContainerById("minecraft").map(m -> m.getModInfo().getVersion().toString()).orElse(null);
+			String create = ModList.get().getModContainerById("create").map(m -> m.getModInfo().getVersion().toString()).orElse(null);
+			String neoforge = ModList.get().getModContainerById("neoforge").map(m -> m.getModInfo().getVersion().toString()).orElse(null);
+			return supports(mc, create, neoforge);
+		} catch (RuntimeException | LinkageError e) { return false; }
 	}
 	private static final TransferCallScope<Frame> SCOPE = new TransferCallScope<>();
-	private HopperProbe() {}
 	public static final class Frame {
 		Hopper hopper; Level level; ItemStack[] before; ItemStack extracted; boolean source, ambiguous;
 	}
@@ -58,4 +74,5 @@ public final class HopperProbe {
 	public static void clear(TransferCallScope.Frame<Frame> token) { SCOPE.leave(token); }
 	private static ItemStack[] snapshot(Hopper hopper) { ItemStack[] a=new ItemStack[5];for(int i=0;i<5;i++)a[i]=hopper.getItem(i).copy();return a; }
 	private static Map<String,Long> counts(ItemStack[] slots) { Map<String,Long> m=new HashMap<>();for(ItemStack s:slots)if(!s.isEmpty())m.merge(BuiltInRegistries.ITEM.getKey(s.getItem()).toString(),(long)s.getCount(),Long::sum);return m; }
+	*///?}
 }

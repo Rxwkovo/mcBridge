@@ -1,6 +1,7 @@
 package dev.mcpfabric.neoforge.meter;
 
-import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
+//? if <1.21.2 {
+/*import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.mcpfabric.neoforge.meterprobe.HopperProbe;
@@ -10,9 +11,14 @@ import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.items.IItemHandler;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
+*///?} else {
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Pseudo;
+//?}
 
 /** Version-specific interception point; this initial probe delegates without changing behavior. */
-@Mixin(targets = "net.neoforged.neoforge.items.VanillaInventoryCodeHooks", remap = false)
+//? if <1.21.2 {
+/*@Mixin(targets = "net.neoforged.neoforge.items.VanillaInventoryCodeHooks", remap = false)
 abstract class HopperHookMixin {
 	@WrapMethod(method = "extractHook", remap = false, require = 0)
 	private static Boolean mechagent$probe(Level level, Hopper hopper, Operation<Boolean> original) {
@@ -30,3 +36,8 @@ abstract class HopperHookMixin {
 		return result;
 	}
 }
+*///?} else {
+@Pseudo
+@Mixin(targets = "net.neoforged.neoforge.items.VanillaInventoryCodeHooks", remap = false)
+abstract class HopperHookMixin {}
+//?}

@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+- Add opt-in runtime recipe metadata, reload epochs and bounded alternative production graphs for the v1.1-B experiment. Unknown contracts and incomplete material models remain explicit; these tools are not enabled in the stable release.
+- Add opt-in NeoForge machine requirements and position-scoped production checks for v1.1-C. Graph captures expose strongly connected components, continuation boundaries and shared deterministic batch accounting.
+- Add opt-in v1.1-D native execution evidence, scoped item matching, mixer production and Depot delivery observations, and native sequence workpiece snapshots.
+- Add opt-in v1.1-E NeoForge provenance leases with audited native transfer records, local batch association, explicit origin ambiguity and bounded stock balances.
+- Extend experimental logistics with range-specific event gaps, explicit path legs, Belt funnel delivery and native tank receipts. Add independently gated Factory Planner v0 for evidence-constrained candidate plans.
+
 ## [1.0.0] - 2026-11-11
 
 - Ship the first GitHub release for Minecraft 1.21.1, NeoForge 21.1.248 and Create 6.0.10.

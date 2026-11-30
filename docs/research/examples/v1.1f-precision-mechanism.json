@@ -1,0 +1,3525 @@
+{
+  "schema": "mechagent:factory_plan/v0",
+  "epoch": "1006211871469770515",
+  "target": {
+    "resource": "item:create:precision_mechanism",
+    "quantity": 1,
+    "per": "minute",
+    "seconds": 60
+  },
+  "indexStatus": "ready",
+  "status": "partial",
+  "dependencyGraph": {
+    "epoch": "1006211871469770515",
+    "routes": [
+      {
+        "resource": "item:create:precision_mechanism",
+        "recipe": "create:sequenced_assembly/precision_mechanism",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:create:golden_sheet"
+            ],
+            "amount": 1,
+            "role": "assembly_base",
+            "tags": [
+              "c:plates/gold"
+            ]
+          },
+          {
+            "alternatives": [
+              "item:create:cogwheel"
+            ],
+            "amount": 5,
+            "role": "assembly_step_consumable",
+            "tags": []
+          },
+          {
+            "alternatives": [
+              "item:create:large_cogwheel"
+            ],
+            "amount": 5,
+            "role": "assembly_step_consumable",
+            "tags": []
+          },
+          {
+            "alternatives": [
+              "item:minecraft:iron_nugget"
+            ],
+            "amount": 5,
+            "role": "assembly_step_consumable",
+            "tags": [
+              "c:nuggets/iron"
+            ]
+          }
+        ]
+      },
+      {
+        "resource": "item:create:precision_mechanism",
+        "recipe": "create_compressed:mechanism",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:create_compressed:mechanism_block"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:create:golden_sheet",
+        "recipe": "create:pressing/gold_ingot",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:minecraft:gold_ingot"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": [
+              "c:ingots/gold"
+            ]
+          }
+        ]
+      },
+      {
+        "resource": "item:create:golden_sheet",
+        "recipe": "create:sequenced_assembly/precision_mechanism",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:create:golden_sheet"
+            ],
+            "amount": 1,
+            "role": "assembly_base",
+            "tags": [
+              "c:plates/gold"
+            ]
+          },
+          {
+            "alternatives": [
+              "item:create:cogwheel"
+            ],
+            "amount": 5,
+            "role": "assembly_step_consumable",
+            "tags": []
+          },
+          {
+            "alternatives": [
+              "item:create:large_cogwheel"
+            ],
+            "amount": 5,
+            "role": "assembly_step_consumable",
+            "tags": []
+          },
+          {
+            "alternatives": [
+              "item:minecraft:iron_nugget"
+            ],
+            "amount": 5,
+            "role": "assembly_step_consumable",
+            "tags": [
+              "c:nuggets/iron"
+            ]
+          }
+        ]
+      },
+      {
+        "resource": "item:create:golden_sheet",
+        "recipe": "create_compressed:gold_sheet",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:create_compressed:gold_sheet_block"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:create:golden_sheet",
+        "recipe": "create_connected:sequenced_assembly/control_chip",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:create:golden_sheet"
+            ],
+            "amount": 1,
+            "role": "assembly_base",
+            "tags": []
+          },
+          {
+            "alternatives": [
+              "item:create:electron_tube"
+            ],
+            "amount": 3,
+            "role": "assembly_step_consumable",
+            "tags": []
+          },
+          {
+            "alternatives": [
+              "item:minecraft:redstone"
+            ],
+            "amount": 3,
+            "role": "assembly_step_consumable",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:create:golden_sheet",
+        "recipe": "createdieselgenerators:hammering/gold_sheet",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:minecraft:gold_ingot"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": [
+              "c:ingots/gold"
+            ]
+          }
+        ]
+      },
+      {
+        "resource": "item:create:cogwheel",
+        "recipe": "create:crafting/kinetics/cogwheel",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:create:shaft"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          },
+          {
+            "alternatives": [
+              "item:cataclysm:chorus_planks",
+              "item:createdieselgenerators:chip_wood_block",
+              "item:dawnoftimebuilder:charred_spruce_planks",
+              "item:dawnoftimebuilder:painted_acacia_planks",
+              "item:dawnoftimebuilder:waxed_acacia_planks",
+              "item:dawnoftimebuilder:waxed_oak_planks",
+              "item:minecraft:acacia_planks",
+              "item:minecraft:bamboo_planks",
+              "item:minecraft:birch_planks",
+              "item:minecraft:cherry_planks",
+              "item:minecraft:crimson_planks",
+              "item:minecraft:dark_oak_planks",
+              "item:minecraft:jungle_planks",
+              "item:minecraft:mangrove_planks",
+              "item:minecraft:oak_planks",
+              "item:minecraft:spruce_planks",
+              "item:minecraft:warped_planks",
+              "item:mynethersdelight:powdery_planks",
+              "item:ultramarine:bamboo_mat",
+              "item:ultramarine:rosewood_planks"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": [
+              "minecraft:planks"
+            ]
+          }
+        ]
+      },
+      {
+        "resource": "item:create:cogwheel",
+        "recipe": "create:deploying/cogwheel",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:create:shaft"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          },
+          {
+            "alternatives": [
+              "item:cataclysm:chorus_planks",
+              "item:createdieselgenerators:chip_wood_block",
+              "item:dawnoftimebuilder:charred_spruce_planks",
+              "item:dawnoftimebuilder:painted_acacia_planks",
+              "item:dawnoftimebuilder:waxed_acacia_planks",
+              "item:dawnoftimebuilder:waxed_oak_planks",
+              "item:minecraft:acacia_planks",
+              "item:minecraft:bamboo_planks",
+              "item:minecraft:birch_planks",
+              "item:minecraft:cherry_planks",
+              "item:minecraft:crimson_planks",
+              "item:minecraft:dark_oak_planks",
+              "item:minecraft:jungle_planks",
+              "item:minecraft:mangrove_planks",
+              "item:minecraft:oak_planks",
+              "item:minecraft:spruce_planks",
+              "item:minecraft:warped_planks",
+              "item:mynethersdelight:powdery_planks",
+              "item:ultramarine:bamboo_mat",
+              "item:ultramarine:rosewood_planks"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": [
+              "minecraft:planks"
+            ]
+          }
+        ]
+      },
+      {
+        "resource": "item:create:cogwheel",
+        "recipe": "create:sequenced_assembly/precision_mechanism",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:create:golden_sheet"
+            ],
+            "amount": 1,
+            "role": "assembly_base",
+            "tags": [
+              "c:plates/gold"
+            ]
+          },
+          {
+            "alternatives": [
+              "item:create:cogwheel"
+            ],
+            "amount": 5,
+            "role": "assembly_step_consumable",
+            "tags": []
+          },
+          {
+            "alternatives": [
+              "item:create:large_cogwheel"
+            ],
+            "amount": 5,
+            "role": "assembly_step_consumable",
+            "tags": []
+          },
+          {
+            "alternatives": [
+              "item:minecraft:iron_nugget"
+            ],
+            "amount": 5,
+            "role": "assembly_step_consumable",
+            "tags": [
+              "c:nuggets/iron"
+            ]
+          }
+        ]
+      },
+      {
+        "resource": "item:create:cogwheel",
+        "recipe": "create_compressed:cogwheel",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:create_compressed:cogwheel_block"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:create:cogwheel",
+        "recipe": "createadditionallogistics:crafting/kinetics/cogwheel_from_lazy",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:createadditionallogistics:lazy_cogwheel"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          },
+          {
+            "alternatives": [
+              "item:createadditionallogistics:lazy_cogwheel"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          },
+          {
+            "alternatives": [
+              "item:createadditionallogistics:lazy_cogwheel"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          },
+          {
+            "alternatives": [
+              "item:createadditionallogistics:lazy_cogwheel"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:create:cogwheel",
+        "recipe": "minecraft:kjs/create_cogwheel",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:createages:andesite_machine"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:create:large_cogwheel",
+        "recipe": "create:crafting/kinetics/large_cogwheel",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:create:shaft"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          },
+          {
+            "alternatives": [
+              "item:cataclysm:chorus_planks",
+              "item:createdieselgenerators:chip_wood_block",
+              "item:dawnoftimebuilder:charred_spruce_planks",
+              "item:dawnoftimebuilder:painted_acacia_planks",
+              "item:dawnoftimebuilder:waxed_acacia_planks",
+              "item:dawnoftimebuilder:waxed_oak_planks",
+              "item:minecraft:acacia_planks",
+              "item:minecraft:bamboo_planks",
+              "item:minecraft:birch_planks",
+              "item:minecraft:cherry_planks",
+              "item:minecraft:crimson_planks",
+              "item:minecraft:dark_oak_planks",
+              "item:minecraft:jungle_planks",
+              "item:minecraft:mangrove_planks",
+              "item:minecraft:oak_planks",
+              "item:minecraft:spruce_planks",
+              "item:minecraft:warped_planks",
+              "item:mynethersdelight:powdery_planks",
+              "item:ultramarine:bamboo_mat",
+              "item:ultramarine:rosewood_planks"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": [
+              "minecraft:planks"
+            ]
+          },
+          {
+            "alternatives": [
+              "item:cataclysm:chorus_planks",
+              "item:createdieselgenerators:chip_wood_block",
+              "item:dawnoftimebuilder:charred_spruce_planks",
+              "item:dawnoftimebuilder:painted_acacia_planks",
+              "item:dawnoftimebuilder:waxed_acacia_planks",
+              "item:dawnoftimebuilder:waxed_oak_planks",
+              "item:minecraft:acacia_planks",
+              "item:minecraft:bamboo_planks",
+              "item:minecraft:birch_planks",
+              "item:minecraft:cherry_planks",
+              "item:minecraft:crimson_planks",
+              "item:minecraft:dark_oak_planks",
+              "item:minecraft:jungle_planks",
+              "item:minecraft:mangrove_planks",
+              "item:minecraft:oak_planks",
+              "item:minecraft:spruce_planks",
+              "item:minecraft:warped_planks",
+              "item:mynethersdelight:powdery_planks",
+              "item:ultramarine:bamboo_mat",
+              "item:ultramarine:rosewood_planks"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": [
+              "minecraft:planks"
+            ]
+          }
+        ]
+      },
+      {
+        "resource": "item:create:large_cogwheel",
+        "recipe": "create:crafting/kinetics/large_cogwheel_from_little",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:create:cogwheel"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          },
+          {
+            "alternatives": [
+              "item:cataclysm:chorus_planks",
+              "item:createdieselgenerators:chip_wood_block",
+              "item:dawnoftimebuilder:charred_spruce_planks",
+              "item:dawnoftimebuilder:painted_acacia_planks",
+              "item:dawnoftimebuilder:waxed_acacia_planks",
+              "item:dawnoftimebuilder:waxed_oak_planks",
+              "item:minecraft:acacia_planks",
+              "item:minecraft:bamboo_planks",
+              "item:minecraft:birch_planks",
+              "item:minecraft:cherry_planks",
+              "item:minecraft:crimson_planks",
+              "item:minecraft:dark_oak_planks",
+              "item:minecraft:jungle_planks",
+              "item:minecraft:mangrove_planks",
+              "item:minecraft:oak_planks",
+              "item:minecraft:spruce_planks",
+              "item:minecraft:warped_planks",
+              "item:mynethersdelight:powdery_planks",
+              "item:ultramarine:bamboo_mat",
+              "item:ultramarine:rosewood_planks"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": [
+              "minecraft:planks"
+            ]
+          }
+        ]
+      },
+      {
+        "resource": "item:create:large_cogwheel",
+        "recipe": "create:deploying/large_cogwheel",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:create:cogwheel"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          },
+          {
+            "alternatives": [
+              "item:cataclysm:chorus_planks",
+              "item:createdieselgenerators:chip_wood_block",
+              "item:dawnoftimebuilder:charred_spruce_planks",
+              "item:dawnoftimebuilder:painted_acacia_planks",
+              "item:dawnoftimebuilder:waxed_acacia_planks",
+              "item:dawnoftimebuilder:waxed_oak_planks",
+              "item:minecraft:acacia_planks",
+              "item:minecraft:bamboo_planks",
+              "item:minecraft:birch_planks",
+              "item:minecraft:cherry_planks",
+              "item:minecraft:crimson_planks",
+              "item:minecraft:dark_oak_planks",
+              "item:minecraft:jungle_planks",
+              "item:minecraft:mangrove_planks",
+              "item:minecraft:oak_planks",
+              "item:minecraft:spruce_planks",
+              "item:minecraft:warped_planks",
+              "item:mynethersdelight:powdery_planks",
+              "item:ultramarine:bamboo_mat",
+              "item:ultramarine:rosewood_planks"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": [
+              "minecraft:planks"
+            ]
+          }
+        ]
+      },
+      {
+        "resource": "item:create:large_cogwheel",
+        "recipe": "create_compressed:large_cogwheel",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:create_compressed:large_cogwheel_block"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:create:large_cogwheel",
+        "recipe": "createadditionallogistics:crafting/kinetics/large_cogwheel_from_lazy",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:createadditionallogistics:lazy_large_cogwheel"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          },
+          {
+            "alternatives": [
+              "item:createadditionallogistics:lazy_large_cogwheel"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          },
+          {
+            "alternatives": [
+              "item:createadditionallogistics:lazy_large_cogwheel"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          },
+          {
+            "alternatives": [
+              "item:createadditionallogistics:lazy_large_cogwheel"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:create:large_cogwheel",
+        "recipe": "minecraft:kjs/create_large_cogwheel",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:createages:andesite_machine"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:minecraft:iron_nugget",
+        "recipe": "create:crushing/crimsite",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:create:crimsite"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:minecraft:iron_nugget",
+        "recipe": "create:crushing/crimsite_recycling",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:bits_n_bobs:crimsite_tile_stairs",
+              "item:bits_n_bobs:crimsite_tile_wall",
+              "item:bits_n_bobs:crimsite_tiles",
+              "item:create:crimsite",
+              "item:create:crimsite_pillar",
+              "item:create:cut_crimsite",
+              "item:create:cut_crimsite_brick_stairs",
+              "item:create:cut_crimsite_brick_wall",
+              "item:create:cut_crimsite_bricks",
+              "item:create:cut_crimsite_stairs",
+              "item:create:cut_crimsite_wall",
+              "item:create:layered_crimsite",
+              "item:create:polished_cut_crimsite",
+              "item:create:polished_cut_crimsite_stairs",
+              "item:create:polished_cut_crimsite_wall",
+              "item:create:small_crimsite_brick_stairs",
+              "item:create:small_crimsite_brick_wall",
+              "item:create:small_crimsite_bricks"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": [
+              "create:stone_types/crimsite"
+            ]
+          }
+        ]
+      },
+      {
+        "resource": "item:minecraft:iron_nugget",
+        "recipe": "create:crushing/iron_horse_armor",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:minecraft:iron_horse_armor"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:minecraft:iron_nugget",
+        "recipe": "create:crushing/tuff",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:minecraft:tuff"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:minecraft:iron_nugget",
+        "recipe": "create:crushing/tuff_recycling",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:bits_n_bobs:tuff_tile_stairs",
+              "item:bits_n_bobs:tuff_tile_wall",
+              "item:bits_n_bobs:tuff_tiles",
+              "item:create:cut_tuff",
+              "item:create:cut_tuff_brick_stairs",
+              "item:create:cut_tuff_brick_wall",
+              "item:create:cut_tuff_bricks",
+              "item:create:cut_tuff_stairs",
+              "item:create:cut_tuff_wall",
+              "item:create:layered_tuff",
+              "item:create:polished_cut_tuff",
+              "item:create:polished_cut_tuff_stairs",
+              "item:create:polished_cut_tuff_wall",
+              "item:create:small_tuff_brick_stairs",
+              "item:create:small_tuff_brick_wall",
+              "item:create:small_tuff_bricks",
+              "item:create:tuff_pillar",
+              "item:minecraft:tuff"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": [
+              "create:stone_types/tuff"
+            ]
+          }
+        ]
+      },
+      {
+        "resource": "item:minecraft:iron_nugget",
+        "recipe": "create:splashing/crushed_raw_iron",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:create:crushed_raw_iron"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:minecraft:iron_nugget",
+        "recipe": "create:splashing/gravel",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:minecraft:gravel"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:minecraft:iron_nugget",
+        "recipe": "createdieselgenerators:crushing/wood_chip_hanging_signs",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:farmersdelight:black_hanging_canvas_sign",
+              "item:farmersdelight:blue_hanging_canvas_sign",
+              "item:farmersdelight:brown_hanging_canvas_sign",
+              "item:farmersdelight:cyan_hanging_canvas_sign",
+              "item:farmersdelight:gray_hanging_canvas_sign",
+              "item:farmersdelight:green_hanging_canvas_sign",
+              "item:farmersdelight:hanging_canvas_sign",
+              "item:farmersdelight:light_blue_hanging_canvas_sign",
+              "item:farmersdelight:light_gray_hanging_canvas_sign",
+              "item:farmersdelight:lime_hanging_canvas_sign",
+              "item:farmersdelight:magenta_hanging_canvas_sign",
+              "item:farmersdelight:orange_hanging_canvas_sign",
+              "item:farmersdelight:pink_hanging_canvas_sign",
+              "item:farmersdelight:purple_hanging_canvas_sign",
+              "item:farmersdelight:red_hanging_canvas_sign",
+              "item:farmersdelight:white_hanging_canvas_sign",
+              "item:farmersdelight:yellow_hanging_canvas_sign",
+              "item:minecraft:acacia_hanging_sign",
+              "item:minecraft:bamboo_hanging_sign",
+              "item:minecraft:birch_hanging_sign",
+              "item:minecraft:cherry_hanging_sign",
+              "item:minecraft:crimson_hanging_sign",
+              "item:minecraft:dark_oak_hanging_sign",
+              "item:minecraft:jungle_hanging_sign",
+              "item:minecraft:mangrove_hanging_sign",
+              "item:minecraft:oak_hanging_sign",
+              "item:minecraft:spruce_hanging_sign",
+              "item:minecraft:warped_hanging_sign",
+              "item:mynethersdelight:powdery_hanging_sign"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": [
+              "minecraft:hanging_signs"
+            ]
+          }
+        ]
+      },
+      {
+        "resource": "item:minecraft:iron_nugget",
+        "recipe": "farmersdelight:iron_nugget_from_blasting_knife",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:farmersdelight:iron_knife"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:minecraft:iron_nugget",
+        "recipe": "farmersdelight:iron_nugget_from_smelting_knife",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:farmersdelight:iron_knife"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:minecraft:iron_nugget",
+        "recipe": "minecraft:iron_nugget",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:minecraft:iron_ingot"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:minecraft:iron_nugget",
+        "recipe": "minecraft:iron_nugget_from_blasting",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:minecraft:chainmail_boots",
+              "item:minecraft:chainmail_chestplate",
+              "item:minecraft:chainmail_helmet",
+              "item:minecraft:chainmail_leggings",
+              "item:minecraft:iron_axe",
+              "item:minecraft:iron_boots",
+              "item:minecraft:iron_chestplate",
+              "item:minecraft:iron_helmet",
+              "item:minecraft:iron_hoe",
+              "item:minecraft:iron_horse_armor",
+              "item:minecraft:iron_leggings",
+              "item:minecraft:iron_pickaxe",
+              "item:minecraft:iron_shovel",
+              "item:minecraft:iron_sword"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:minecraft:iron_nugget",
+        "recipe": "minecraft:iron_nugget_from_smelting",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:minecraft:chainmail_boots",
+              "item:minecraft:chainmail_chestplate",
+              "item:minecraft:chainmail_helmet",
+              "item:minecraft:chainmail_leggings",
+              "item:minecraft:iron_axe",
+              "item:minecraft:iron_boots",
+              "item:minecraft:iron_chestplate",
+              "item:minecraft:iron_helmet",
+              "item:minecraft:iron_hoe",
+              "item:minecraft:iron_horse_armor",
+              "item:minecraft:iron_leggings",
+              "item:minecraft:iron_pickaxe",
+              "item:minecraft:iron_shovel",
+              "item:minecraft:iron_sword"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:create_compressed:mechanism_block",
+        "recipe": "create_compressed:mechanism_block",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:create:precision_mechanism"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          },
+          {
+            "alternatives": [
+              "item:create:precision_mechanism"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          },
+          {
+            "alternatives": [
+              "item:create:precision_mechanism"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          },
+          {
+            "alternatives": [
+              "item:create:precision_mechanism"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          },
+          {
+            "alternatives": [
+              "item:create:precision_mechanism"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          },
+          {
+            "alternatives": [
+              "item:create:precision_mechanism"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          },
+          {
+            "alternatives": [
+              "item:create:precision_mechanism"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          },
+          {
+            "alternatives": [
+              "item:create:precision_mechanism"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          },
+          {
+            "alternatives": [
+              "item:create:precision_mechanism"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:minecraft:gold_ingot",
+        "recipe": "create:blasting/gold_ingot_from_crushed",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:create:crushed_raw_gold"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:minecraft:gold_ingot",
+        "recipe": "create:crushing/golden_horse_armor",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:minecraft:golden_horse_armor"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:minecraft:gold_ingot",
+        "recipe": "create:smelting/gold_ingot_from_crushed",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:create:crushed_raw_gold"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:minecraft:gold_ingot",
+        "recipe": "minecraft:gold_ingot_from_blasting_deepslate_gold_ore",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:minecraft:deepslate_gold_ore"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:minecraft:gold_ingot",
+        "recipe": "minecraft:gold_ingot_from_blasting_gold_ore",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:minecraft:gold_ore"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:minecraft:gold_ingot",
+        "recipe": "minecraft:gold_ingot_from_blasting_nether_gold_ore",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:minecraft:nether_gold_ore"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:minecraft:gold_ingot",
+        "recipe": "minecraft:gold_ingot_from_blasting_raw_gold",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:minecraft:raw_gold"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:minecraft:gold_ingot",
+        "recipe": "minecraft:gold_ingot_from_gold_block",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:minecraft:gold_block"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:minecraft:gold_ingot",
+        "recipe": "minecraft:gold_ingot_from_nuggets",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:minecraft:gold_nugget"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": [
+              "c:nuggets/gold"
+            ]
+          },
+          {
+            "alternatives": [
+              "item:minecraft:gold_nugget"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": [
+              "c:nuggets/gold"
+            ]
+          },
+          {
+            "alternatives": [
+              "item:minecraft:gold_nugget"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": [
+              "c:nuggets/gold"
+            ]
+          },
+          {
+            "alternatives": [
+              "item:minecraft:gold_nugget"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": [
+              "c:nuggets/gold"
+            ]
+          },
+          {
+            "alternatives": [
+              "item:minecraft:gold_nugget"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": [
+              "c:nuggets/gold"
+            ]
+          },
+          {
+            "alternatives": [
+              "item:minecraft:gold_nugget"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": [
+              "c:nuggets/gold"
+            ]
+          },
+          {
+            "alternatives": [
+              "item:minecraft:gold_nugget"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": [
+              "c:nuggets/gold"
+            ]
+          },
+          {
+            "alternatives": [
+              "item:minecraft:gold_nugget"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": [
+              "c:nuggets/gold"
+            ]
+          },
+          {
+            "alternatives": [
+              "item:minecraft:gold_nugget"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": [
+              "c:nuggets/gold"
+            ]
+          }
+        ]
+      },
+      {
+        "resource": "item:minecraft:gold_ingot",
+        "recipe": "minecraft:gold_ingot_from_smelting_deepslate_gold_ore",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:minecraft:deepslate_gold_ore"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:minecraft:gold_ingot",
+        "recipe": "minecraft:gold_ingot_from_smelting_gold_ore",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:minecraft:gold_ore"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:minecraft:gold_ingot",
+        "recipe": "minecraft:gold_ingot_from_smelting_nether_gold_ore",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:minecraft:nether_gold_ore"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:minecraft:gold_ingot",
+        "recipe": "minecraft:gold_ingot_from_smelting_raw_gold",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:minecraft:raw_gold"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:create_compressed:gold_sheet_block",
+        "recipe": "create_compressed:gold_sheet_block",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:create:golden_sheet"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          },
+          {
+            "alternatives": [
+              "item:create:golden_sheet"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          },
+          {
+            "alternatives": [
+              "item:create:golden_sheet"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          },
+          {
+            "alternatives": [
+              "item:create:golden_sheet"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          },
+          {
+            "alternatives": [
+              "item:create:golden_sheet"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          },
+          {
+            "alternatives": [
+              "item:create:golden_sheet"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          },
+          {
+            "alternatives": [
+              "item:create:golden_sheet"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          },
+          {
+            "alternatives": [
+              "item:create:golden_sheet"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          },
+          {
+            "alternatives": [
+              "item:create:golden_sheet"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:create:electron_tube",
+        "recipe": "create:crafting/materials/electron_tube",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:create:polished_rose_quartz"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          },
+          {
+            "alternatives": [
+              "item:create:iron_sheet"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": [
+              "c:plates/iron"
+            ]
+          }
+        ]
+      },
+      {
+        "resource": "item:create:electron_tube",
+        "recipe": "create_connected:sequenced_assembly/control_chip",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:create:golden_sheet"
+            ],
+            "amount": 1,
+            "role": "assembly_base",
+            "tags": []
+          },
+          {
+            "alternatives": [
+              "item:create:electron_tube"
+            ],
+            "amount": 3,
+            "role": "assembly_step_consumable",
+            "tags": []
+          },
+          {
+            "alternatives": [
+              "item:minecraft:redstone"
+            ],
+            "amount": 3,
+            "role": "assembly_step_consumable",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:minecraft:redstone",
+        "recipe": "create:crushing/deepslate_redstone_ore",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:minecraft:deepslate_redstone_ore"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:minecraft:redstone",
+        "recipe": "create:crushing/redstone_ore",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:minecraft:redstone_ore"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:minecraft:redstone",
+        "recipe": "create:filling/redstone",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:create:cinder_flour"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:minecraft:redstone",
+        "recipe": "create:splashing/crushed_raw_iron",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:create:crushed_raw_iron"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:minecraft:redstone",
+        "recipe": "create_connected:sequenced_assembly/control_chip",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:create:golden_sheet"
+            ],
+            "amount": 1,
+            "role": "assembly_base",
+            "tags": []
+          },
+          {
+            "alternatives": [
+              "item:create:electron_tube"
+            ],
+            "amount": 3,
+            "role": "assembly_step_consumable",
+            "tags": []
+          },
+          {
+            "alternatives": [
+              "item:minecraft:redstone"
+            ],
+            "amount": 3,
+            "role": "assembly_step_consumable",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:minecraft:redstone",
+        "recipe": "createoreexcavation:crushing/redstone_crushing",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:createoreexcavation:raw_redstone"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:minecraft:redstone",
+        "recipe": "createoreexcavation:milling/redstone_milling",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:createoreexcavation:raw_redstone"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:minecraft:redstone",
+        "recipe": "minecraft:redstone",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:minecraft:redstone_block"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:minecraft:redstone",
+        "recipe": "minecraft:redstone_from_blasting_deepslate_redstone_ore",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:minecraft:deepslate_redstone_ore"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:minecraft:redstone",
+        "recipe": "minecraft:redstone_from_blasting_redstone_ore",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:minecraft:redstone_ore"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:minecraft:redstone",
+        "recipe": "minecraft:redstone_from_smelting_deepslate_redstone_ore",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:minecraft:deepslate_redstone_ore"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:minecraft:redstone",
+        "recipe": "minecraft:redstone_from_smelting_redstone_ore",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:minecraft:redstone_ore"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:create:shaft",
+        "recipe": "create:crafting/kinetics/shaft",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:create:andesite_alloy"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          },
+          {
+            "alternatives": [
+              "item:create:andesite_alloy"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:create:shaft",
+        "recipe": "create:cutting/andesite_alloy",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:create:andesite_alloy"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:create:shaft",
+        "recipe": "create:sequenced_assembly/precision_mechanism",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:create:golden_sheet"
+            ],
+            "amount": 1,
+            "role": "assembly_base",
+            "tags": [
+              "c:plates/gold"
+            ]
+          },
+          {
+            "alternatives": [
+              "item:create:cogwheel"
+            ],
+            "amount": 5,
+            "role": "assembly_step_consumable",
+            "tags": []
+          },
+          {
+            "alternatives": [
+              "item:create:large_cogwheel"
+            ],
+            "amount": 5,
+            "role": "assembly_step_consumable",
+            "tags": []
+          },
+          {
+            "alternatives": [
+              "item:minecraft:iron_nugget"
+            ],
+            "amount": 5,
+            "role": "assembly_step_consumable",
+            "tags": [
+              "c:nuggets/iron"
+            ]
+          }
+        ]
+      },
+      {
+        "resource": "item:create:shaft",
+        "recipe": "create_compressed:shaft",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:create_compressed:shaft_bundle"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:create:shaft",
+        "recipe": "createadditionallogistics:crafting/kinetics/shaft_from_lazy",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:createadditionallogistics:lazy_shaft"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          },
+          {
+            "alternatives": [
+              "item:createadditionallogistics:lazy_shaft"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          },
+          {
+            "alternatives": [
+              "item:createadditionallogistics:lazy_shaft"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          },
+          {
+            "alternatives": [
+              "item:createadditionallogistics:lazy_shaft"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:cataclysm:chorus_planks",
+        "recipe": "cataclysm:chorus_planks",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:cataclysm:chorus_stem"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:cataclysm:chorus_planks",
+        "recipe": "create:cutting/runtime_generated/compat/create/tag_runtime_generated/compat/cataclysm/chorus_to_chorus_planks",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:cataclysm:chorus_stem"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": [
+              "create:runtime_generated/compat/cataclysm/chorus"
+            ]
+          }
+        ]
+      },
+      {
+        "resource": "item:createdieselgenerators:chip_wood_block",
+        "recipe": "createdieselgenerators:crafting/chip_wood_block",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:createdieselgenerators:wood_chip"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          },
+          {
+            "alternatives": [
+              "item:createdieselgenerators:wood_chip"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          },
+          {
+            "alternatives": [
+              "item:createdieselgenerators:wood_chip"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          },
+          {
+            "alternatives": [
+              "item:createdieselgenerators:wood_chip"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:dawnoftimebuilder:charred_spruce_planks",
+        "recipe": "create:cutting/runtime_generated/compat/dawnoftimebuilder/charred_spruce_log_stripped_to_charred_spruce_planks",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:dawnoftimebuilder:charred_spruce_log_stripped"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:dawnoftimebuilder:charred_spruce_planks",
+        "recipe": "dawnoftimebuilder:charred_spruce_planks",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:dawnoftimebuilder:charred_spruce_log_stripped"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:dawnoftimebuilder:painted_acacia_planks",
+        "recipe": "dawnoftimebuilder:painted_acacia_planks",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:dawnoftimebuilder:waxed_acacia_planks"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          },
+          {
+            "alternatives": [
+              "item:minecraft:red_dye"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          },
+          {
+            "alternatives": [
+              "item:minecraft:black_dye"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:dawnoftimebuilder:waxed_acacia_planks",
+        "recipe": "create:cutting/runtime_generated/compat/dawnoftimebuilder/waxed_acacia_log_stripped_to_waxed_acacia_planks",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:dawnoftimebuilder:waxed_acacia_log_stripped"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:dawnoftimebuilder:waxed_acacia_planks",
+        "recipe": "dawnoftimebuilder:waxed_acacia_planks",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:dawnoftimebuilder:waxed_acacia_log_stripped"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:dawnoftimebuilder:waxed_oak_planks",
+        "recipe": "create:cutting/runtime_generated/compat/dawnoftimebuilder/waxed_oak_log_stripped_to_waxed_oak_planks",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:dawnoftimebuilder:waxed_oak_log_stripped"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:dawnoftimebuilder:waxed_oak_planks",
+        "recipe": "dawnoftimebuilder:waxed_oak_planks",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:dawnoftimebuilder:waxed_oak_log_stripped"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:minecraft:acacia_planks",
+        "recipe": "create:cutting/runtime_generated/compat/minecraft/stripped_acacia_log_to_acacia_planks",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:minecraft:stripped_acacia_log"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:minecraft:acacia_planks",
+        "recipe": "create:cutting/runtime_generated/compat/minecraft/stripped_acacia_wood_to_acacia_planks",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:minecraft:stripped_acacia_wood"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:minecraft:acacia_planks",
+        "recipe": "minecraft:acacia_planks",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:minecraft:acacia_log",
+              "item:minecraft:acacia_wood",
+              "item:minecraft:stripped_acacia_log",
+              "item:minecraft:stripped_acacia_wood"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": [
+              "minecraft:acacia_logs"
+            ]
+          }
+        ]
+      },
+      {
+        "resource": "item:minecraft:bamboo_planks",
+        "recipe": "create:cutting/runtime_generated/compat/minecraft/stripped_bamboo_block_to_bamboo_planks",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:minecraft:stripped_bamboo_block"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:minecraft:bamboo_planks",
+        "recipe": "minecraft:bamboo_planks",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:minecraft:bamboo_block",
+              "item:minecraft:stripped_bamboo_block"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": [
+              "minecraft:bamboo_blocks"
+            ]
+          }
+        ]
+      },
+      {
+        "resource": "item:minecraft:birch_planks",
+        "recipe": "create:cutting/runtime_generated/compat/minecraft/stripped_birch_log_to_birch_planks",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:minecraft:stripped_birch_log"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:minecraft:birch_planks",
+        "recipe": "create:cutting/runtime_generated/compat/minecraft/stripped_birch_wood_to_birch_planks",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:minecraft:stripped_birch_wood"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:minecraft:birch_planks",
+        "recipe": "minecraft:birch_planks",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:minecraft:birch_log",
+              "item:minecraft:birch_wood",
+              "item:minecraft:stripped_birch_log",
+              "item:minecraft:stripped_birch_wood"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": [
+              "minecraft:birch_logs"
+            ]
+          }
+        ]
+      },
+      {
+        "resource": "item:minecraft:cherry_planks",
+        "recipe": "create:cutting/runtime_generated/compat/minecraft/stripped_cherry_log_to_cherry_planks",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:minecraft:stripped_cherry_log"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:minecraft:cherry_planks",
+        "recipe": "create:cutting/runtime_generated/compat/minecraft/stripped_cherry_wood_to_cherry_planks",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:minecraft:stripped_cherry_wood"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:minecraft:cherry_planks",
+        "recipe": "minecraft:cherry_planks",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:minecraft:cherry_log",
+              "item:minecraft:cherry_wood",
+              "item:minecraft:stripped_cherry_log",
+              "item:minecraft:stripped_cherry_wood"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": [
+              "minecraft:cherry_logs"
+            ]
+          }
+        ]
+      },
+      {
+        "resource": "item:minecraft:crimson_planks",
+        "recipe": "create:cutting/runtime_generated/compat/minecraft/stripped_crimson_hyphae_to_crimson_planks",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:minecraft:stripped_crimson_hyphae"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:minecraft:crimson_planks",
+        "recipe": "create:cutting/runtime_generated/compat/minecraft/stripped_crimson_stem_to_crimson_planks",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:minecraft:stripped_crimson_stem"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:minecraft:crimson_planks",
+        "recipe": "minecraft:crimson_planks",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:minecraft:crimson_hyphae",
+              "item:minecraft:crimson_stem",
+              "item:minecraft:stripped_crimson_hyphae",
+              "item:minecraft:stripped_crimson_stem"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": [
+              "minecraft:crimson_stems"
+            ]
+          }
+        ]
+      },
+      {
+        "resource": "item:minecraft:dark_oak_planks",
+        "recipe": "create:cutting/runtime_generated/compat/minecraft/stripped_dark_oak_log_to_dark_oak_planks",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:minecraft:stripped_dark_oak_log"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:minecraft:dark_oak_planks",
+        "recipe": "create:cutting/runtime_generated/compat/minecraft/stripped_dark_oak_wood_to_dark_oak_planks",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:minecraft:stripped_dark_oak_wood"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:minecraft:dark_oak_planks",
+        "recipe": "minecraft:dark_oak_planks",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:minecraft:dark_oak_log",
+              "item:minecraft:dark_oak_wood",
+              "item:minecraft:stripped_dark_oak_log",
+              "item:minecraft:stripped_dark_oak_wood"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": [
+              "minecraft:dark_oak_logs"
+            ]
+          }
+        ]
+      },
+      {
+        "resource": "item:minecraft:jungle_planks",
+        "recipe": "create:cutting/runtime_generated/compat/minecraft/stripped_jungle_log_to_jungle_planks",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:minecraft:stripped_jungle_log"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:minecraft:jungle_planks",
+        "recipe": "create:cutting/runtime_generated/compat/minecraft/stripped_jungle_wood_to_jungle_planks",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:minecraft:stripped_jungle_wood"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "resource": "item:minecraft:jungle_planks",
+        "recipe": "minecraft:jungle_planks",
+        "inputs": [
+          {
+            "alternatives": [
+              "item:minecraft:jungle_log",
+              "item:minecraft:jungle_wood",
+              "item:minecraft:stripped_jungle_log",
+              "item:minecraft:stripped_jungle_wood"
+            ],
+            "amount": 1,
+            "role": "ingredient",
+            "tags": [
+              "minecraft:jungle_logs"
+            ]
+          }
+        ]
+      }
+    ],
+    "missing": [],
+    "cycles": [
+      "item:create:cogwheel",
+      "item:create:electron_tube",
+      "item:create:golden_sheet",
+      "item:create:large_cogwheel",
+      "item:create:precision_mechanism",
+      "item:create:shaft",
+      "item:create_compressed:gold_sheet_block",
+      "item:create_compressed:mechanism_block",
+      "item:minecraft:redstone"
+    ],
+    "truncated": true,
+    "materialStatus": "route_selection_required_no_global_bill_of_materials",
+    "stronglyConnected": [
+      [
+        "item:create:cogwheel",
+        "item:create:electron_tube",
+        "item:create:golden_sheet",
+        "item:create:large_cogwheel",
+        "item:create:shaft",
+        "item:create_compressed:gold_sheet_block",
+        "item:minecraft:redstone"
+      ],
+      [
+        "item:create:precision_mechanism",
+        "item:create_compressed:mechanism_block"
+      ]
+    ],
+    "frontier": [
+      {
+        "resource": "item:minecraft:mangrove_planks",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:minecraft:oak_planks",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:minecraft:spruce_planks",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:minecraft:warped_planks",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:mynethersdelight:powdery_planks",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:ultramarine:bamboo_mat",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:ultramarine:rosewood_planks",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:create_compressed:cogwheel_block",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:createadditionallogistics:lazy_cogwheel",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:createages:andesite_machine",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:create_compressed:large_cogwheel_block",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:createadditionallogistics:lazy_large_cogwheel",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:create:crimsite",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:bits_n_bobs:crimsite_tile_stairs",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:bits_n_bobs:crimsite_tile_wall",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:bits_n_bobs:crimsite_tiles",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:create:crimsite_pillar",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:create:cut_crimsite",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:create:cut_crimsite_brick_stairs",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:create:cut_crimsite_brick_wall",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:create:cut_crimsite_bricks",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:create:cut_crimsite_stairs",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:create:cut_crimsite_wall",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:create:layered_crimsite",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:create:polished_cut_crimsite",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:create:polished_cut_crimsite_stairs",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:create:polished_cut_crimsite_wall",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:create:small_crimsite_brick_stairs",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:create:small_crimsite_brick_wall",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:create:small_crimsite_bricks",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:minecraft:iron_horse_armor",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:minecraft:tuff",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:bits_n_bobs:tuff_tile_stairs",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:bits_n_bobs:tuff_tile_wall",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:bits_n_bobs:tuff_tiles",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:create:cut_tuff",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:create:cut_tuff_brick_stairs",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:create:cut_tuff_brick_wall",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:create:cut_tuff_bricks",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:create:cut_tuff_stairs",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:create:cut_tuff_wall",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:create:layered_tuff",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:create:polished_cut_tuff",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:create:polished_cut_tuff_stairs",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:create:polished_cut_tuff_wall",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:create:small_tuff_brick_stairs",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:create:small_tuff_brick_wall",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:create:small_tuff_bricks",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:create:tuff_pillar",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:create:crushed_raw_iron",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:minecraft:gravel",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:farmersdelight:black_hanging_canvas_sign",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:farmersdelight:blue_hanging_canvas_sign",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:farmersdelight:brown_hanging_canvas_sign",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:farmersdelight:cyan_hanging_canvas_sign",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:farmersdelight:gray_hanging_canvas_sign",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:farmersdelight:green_hanging_canvas_sign",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:farmersdelight:hanging_canvas_sign",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:farmersdelight:light_blue_hanging_canvas_sign",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:farmersdelight:light_gray_hanging_canvas_sign",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:farmersdelight:lime_hanging_canvas_sign",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:farmersdelight:magenta_hanging_canvas_sign",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:farmersdelight:orange_hanging_canvas_sign",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:farmersdelight:pink_hanging_canvas_sign",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:farmersdelight:purple_hanging_canvas_sign",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:farmersdelight:red_hanging_canvas_sign",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:farmersdelight:white_hanging_canvas_sign",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:farmersdelight:yellow_hanging_canvas_sign",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:minecraft:acacia_hanging_sign",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:minecraft:bamboo_hanging_sign",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:minecraft:birch_hanging_sign",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:minecraft:cherry_hanging_sign",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:minecraft:crimson_hanging_sign",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:minecraft:dark_oak_hanging_sign",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:minecraft:jungle_hanging_sign",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:minecraft:mangrove_hanging_sign",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:minecraft:oak_hanging_sign",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:minecraft:spruce_hanging_sign",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:minecraft:warped_hanging_sign",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:mynethersdelight:powdery_hanging_sign",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:farmersdelight:iron_knife",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:minecraft:iron_ingot",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:minecraft:chainmail_boots",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:minecraft:chainmail_chestplate",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:minecraft:chainmail_helmet",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:minecraft:chainmail_leggings",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:minecraft:iron_axe",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:minecraft:iron_boots",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:minecraft:iron_chestplate",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:minecraft:iron_helmet",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:minecraft:iron_hoe",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:minecraft:iron_leggings",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:minecraft:iron_pickaxe",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:minecraft:iron_shovel",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:minecraft:iron_sword",
+        "depth": 2,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:create:crushed_raw_gold",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:minecraft:golden_horse_armor",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:minecraft:deepslate_gold_ore",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:minecraft:gold_ore",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:minecraft:nether_gold_ore",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:minecraft:raw_gold",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:minecraft:gold_block",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:minecraft:gold_nugget",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:create:polished_rose_quartz",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:create:iron_sheet",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:minecraft:deepslate_redstone_ore",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:minecraft:redstone_ore",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:create:cinder_flour",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:createoreexcavation:raw_redstone",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:minecraft:redstone_block",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:create:andesite_alloy",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:create_compressed:shaft_bundle",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:createadditionallogistics:lazy_shaft",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:cataclysm:chorus_stem",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:createdieselgenerators:wood_chip",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:dawnoftimebuilder:charred_spruce_log_stripped",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:minecraft:red_dye",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:minecraft:black_dye",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:dawnoftimebuilder:waxed_acacia_log_stripped",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:dawnoftimebuilder:waxed_oak_log_stripped",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:minecraft:stripped_acacia_log",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:minecraft:stripped_acacia_wood",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:minecraft:acacia_log",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:minecraft:acacia_wood",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:minecraft:stripped_bamboo_block",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:minecraft:bamboo_block",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:minecraft:stripped_birch_log",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      },
+      {
+        "resource": "item:minecraft:stripped_birch_wood",
+        "depth": 3,
+        "producerOffset": 0,
+        "reason": "route_budget"
+      }
+    ],
+    "omittedFrontier": 18,
+    "traversalStatus": "partial"
+  },
+  "candidates": [
+    {
+      "producer": "create:sequenced_assembly/precision_mechanism",
+      "status": "candidate_requires_validation",
+      "stages": [
+        {
+          "recipe": "create:sequenced_assembly/precision_mechanism",
+          "decoder": "create-6.0.10-sequence",
+          "metadataStatus": "partial",
+          "process": [
+            {
+              "recipeId": "create:sequenced_assembly/precision_mechanism/step/0",
+              "requirement": {
+                "recipeType": "create:deploying",
+                "alternatives": [
+                  {
+                    "category": "deployer",
+                    "block": "create:deployer",
+                    "blockEntity": "create:deployer",
+                    "structure": "deployer facing the work position",
+                    "power": "nonzero actual RPM and Create's configured minimum speed",
+                    "logistics": "recipe-specific held item, operating mode and workpiece transport",
+                    "runtime": "KINETIC",
+                    "contract": "DeployerBlockEntity.getRecipe"
+                  }
+                ],
+                "scope": "native_create_category"
+              },
+              "heat": "NONE",
+              "unknownFields": [
+                "machine_speed_and_runtime_conditions",
+                "item_components",
+                "remaining_items"
+              ]
+            },
+            {
+              "recipeId": "create:sequenced_assembly/precision_mechanism/step/1",
+              "requirement": {
+                "recipeType": "create:deploying",
+                "alternatives": [
+                  {
+                    "category": "deployer",
+                    "block": "create:deployer",
+                    "blockEntity": "create:deployer",
+                    "structure": "deployer facing the work position",
+                    "power": "nonzero actual RPM and Create's configured minimum speed",
+                    "logistics": "recipe-specific held item, operating mode and workpiece transport",
+                    "runtime": "KINETIC",
+                    "contract": "DeployerBlockEntity.getRecipe"
+                  }
+                ],
+                "scope": "native_create_category"
+              },
+              "heat": "NONE",
+              "unknownFields": [
+                "machine_speed_and_runtime_conditions",
+                "item_components",
+                "remaining_items"
+              ]
+            },
+            {
+              "recipeId": "create:sequenced_assembly/precision_mechanism/step/2",
+              "requirement": {
+                "recipeType": "create:deploying",
+                "alternatives": [
+                  {
+                    "category": "deployer",
+                    "block": "create:deployer",
+                    "blockEntity": "create:deployer",
+                    "structure": "deployer facing the work position",
+                    "power": "nonzero actual RPM and Create's configured minimum speed",
+                    "logistics": "recipe-specific held item, operating mode and workpiece transport",
+                    "runtime": "KINETIC",
+                    "contract": "DeployerBlockEntity.getRecipe"
+                  }
+                ],
+                "scope": "native_create_category"
+              },
+              "heat": "NONE",
+              "unknownFields": [
+                "machine_speed_and_runtime_conditions",
+                "item_components",
+                "remaining_items"
+              ]
+            }
+          ],
+          "inputs": [
+            {
+              "alternatives": [
+                "item:create:golden_sheet"
+              ],
+              "amount": 1,
+              "role": "assembly_base",
+              "tags": [
+                "c:plates/gold"
+              ]
+            },
+            {
+              "alternatives": [
+                "item:create:cogwheel"
+              ],
+              "amount": 5,
+              "role": "assembly_step_consumable",
+              "tags": []
+            },
+            {
+              "alternatives": [
+                "item:create:large_cogwheel"
+              ],
+              "amount": 5,
+              "role": "assembly_step_consumable",
+              "tags": []
+            },
+            {
+              "alternatives": [
+                "item:minecraft:iron_nugget"
+              ],
+              "amount": 5,
+              "role": "assembly_step_consumable",
+              "tags": [
+                "c:nuggets/iron"
+              ]
+            }
+          ],
+          "outputs": [
+            {
+              "resource": "item:create:precision_mechanism",
+              "amount": 1,
+              "probability": 0.8
+            },
+            {
+              "resource": "item:create:golden_sheet",
+              "amount": 1,
+              "probability": 0.05333333333333334
+            },
+            {
+              "resource": "item:create:andesite_alloy",
+              "amount": 1,
+              "probability": 0.05333333333333334
+            },
+            {
+              "resource": "item:create:cogwheel",
+              "amount": 1,
+              "probability": 0.03333333333333333
+            },
+            {
+              "resource": "item:minecraft:gold_nugget",
+              "amount": 1,
+              "probability": 0.02
+            },
+            {
+              "resource": "item:create:shaft",
+              "amount": 1,
+              "probability": 0.013333333333333334
+            },
+            {
+              "resource": "item:create:crushed_raw_gold",
+              "amount": 1,
+              "probability": 0.013333333333333334
+            },
+            {
+              "resource": "item:minecraft:iron_ingot",
+              "amount": 1,
+              "probability": 0.006666666666666667
+            },
+            {
+              "resource": "item:minecraft:clock",
+              "amount": 1,
+              "probability": 0.006666666666666667
+            }
+          ],
+          "conditions": {
+            "loops": "5",
+            "machine_recipe_contract": "create_6.0.10_native",
+            "processing_category": "create:sequenced_assembly",
+            "output_probability_model": "exclusive_weighted_result_pool"
+          },
+          "orderedRecipeSteps": [
+            {
+              "id": "create:sequenced_assembly/precision_mechanism/step/0",
+              "type": "create:deploying",
+              "serializer": "create:deploying",
+              "decoder": "create-6.0.10",
+              "status": "partial",
+              "inputs": [
+                {
+                  "alternatives": [
+                    "item:create:golden_sheet",
+                    "item:create:incomplete_precision_mechanism"
+                  ],
+                  "amount": 1,
+                  "role": "ingredient",
+                  "tags": [
+                    "c:plates/gold"
+                  ]
+                },
+                {
+                  "alternatives": [
+                    "item:create:cogwheel"
+                  ],
+                  "amount": 1,
+                  "role": "ingredient",
+                  "tags": []
+                }
+              ],
+              "outputs": [
+                {
+                  "resource": "item:create:incomplete_precision_mechanism",
+                  "amount": 1,
+                  "probability": 1
+                }
+              ],
+              "unknownFields": [
+                "machine_speed_and_runtime_conditions",
+                "item_components",
+                "remaining_items"
+              ],
+              "conditions": {
+                "output_probability_model": "independent_per_item_bernoulli",
+                "heat": "NONE",
+                "duration_unit": "recipe_processing_units_not_wall_time",
+                "machine_recipe_contract": "create_6.0.10_native",
+                "processing_category": "create:deploying",
+                "machine_category": "deployer",
+                "duration": "0",
+                "keep_held_item": "false"
+              },
+              "steps": []
+            },
+            {
+              "id": "create:sequenced_assembly/precision_mechanism/step/1",
+              "type": "create:deploying",
+              "serializer": "create:deploying",
+              "decoder": "create-6.0.10",
+              "status": "partial",
+              "inputs": [
+                {
+                  "alternatives": [
+                    "item:create:incomplete_precision_mechanism"
+                  ],
+                  "amount": 1,
+                  "role": "ingredient",
+                  "tags": []
+                },
+                {
+                  "alternatives": [
+                    "item:create:large_cogwheel"
+                  ],
+                  "amount": 1,
+                  "role": "ingredient",
+                  "tags": []
+                }
+              ],
+              "outputs": [
+                {
+                  "resource": "item:create:incomplete_precision_mechanism",
+                  "amount": 1,
+                  "probability": 1
+                }
+              ],
+              "unknownFields": [
+                "machine_speed_and_runtime_conditions",
+                "item_components",
+                "remaining_items"
+              ],
+              "conditions": {
+                "output_probability_model": "independent_per_item_bernoulli",
+                "heat": "NONE",
+                "duration_unit": "recipe_processing_units_not_wall_time",
+                "machine_recipe_contract": "create_6.0.10_native",
+                "processing_category": "create:deploying",
+                "machine_category": "deployer",
+                "duration": "0",
+                "keep_held_item": "false"
+              },
+              "steps": []
+            },
+            {
+              "id": "create:sequenced_assembly/precision_mechanism/step/2",
+              "type": "create:deploying",
+              "serializer": "create:deploying",
+              "decoder": "create-6.0.10",
+              "status": "partial",
+              "inputs": [
+                {
+                  "alternatives": [
+                    "item:create:incomplete_precision_mechanism"
+                  ],
+                  "amount": 1,
+                  "role": "ingredient",
+                  "tags": []
+                },
+                {
+                  "alternatives": [
+                    "item:minecraft:iron_nugget"
+                  ],
+                  "amount": 1,
+                  "role": "ingredient",
+                  "tags": [
+                    "c:nuggets/iron"
+                  ]
+                }
+              ],
+              "outputs": [
+                {
+                  "resource": "item:create:incomplete_precision_mechanism",
+                  "amount": 1,
+                  "probability": 1
+                }
+              ],
+              "unknownFields": [
+                "machine_speed_and_runtime_conditions",
+                "item_components",
+                "remaining_items"
+              ],
+              "conditions": {
+                "output_probability_model": "independent_per_item_bernoulli",
+                "heat": "NONE",
+                "duration_unit": "recipe_processing_units_not_wall_time",
+                "machine_recipe_contract": "create_6.0.10_native",
+                "processing_category": "create:deploying",
+                "machine_category": "deployer",
+                "duration": "0",
+                "keep_held_item": "false"
+              },
+              "steps": []
+            }
+          ],
+          "unknownFields": [
+            "sequence_tool_reuse_and_remainders",
+            "machine_runtime_conditions",
+            "item_components"
+          ],
+          "capacityParameters": [
+            "effective_cycle_seconds",
+            "availability",
+            "sustainable_logistics_rate"
+          ]
+        }
+      ],
+      "bom": {
+        "status": "incomplete",
+        "rawInputs": {},
+        "batches": {},
+        "surplus": {},
+        "unresolved": {
+          "item:create:precision_mechanism": "uncertain_output_requires_probability_model"
+        },
+        "accounting": "Conditional on decoded metadata. Shared deterministic outputs of the same selected recipe share its batches. Unselected co-products are reported without consumption credit. Remainders and tool wear require separate semantics.",
+        "guaranteedCoproducts": {},
+        "externalAcquisition": [],
+        "recipeBatches": {}
+      },
+      "immediateInputBill": {},
+      "unallocatedInitialMaterials": {},
+      "externalNetRequirement": {},
+      "cyclicFeedPerBatch": {},
+      "cyclicOpeningShortfall": {},
+      "probability": {
+        "recipe": "create:sequenced_assembly/precision_mechanism",
+        "status": "conditional_expectation",
+        "model": "exclusive_weighted_result_pool",
+        "expectedYieldPerAttempt": 0.8,
+        "minimumPossibleAttempts": 1,
+        "expectedAttemptsToReachTarget": 1.25,
+        "expectedConsumables": {
+          "item:create:golden_sheet": 1.25,
+          "item:create:cogwheel": 6.25,
+          "item:create:large_cogwheel": 6.25,
+          "item:minecraft:iron_nugget": 6.25
+        },
+        "unresolved": [],
+        "assumptions": "Independent attempts under declared recipe metadata; runtime completion, tools/remainders and recycling are not modeled. No finite guaranteed attempt count for probability below one."
+      },
+      "logistics": [
+        {
+          "from": "buffer:item:create:golden_sheet",
+          "to": "create:sequenced_assembly/precision_mechanism",
+          "resourceChoices": [
+            "item:create:golden_sheet"
+          ],
+          "quantity": 1,
+          "quantityBasis": "assembly_base",
+          "direction": "toward_workstation",
+          "evidence": "candidate_requires_admission_filter_and_rate"
+        },
+        {
+          "from": "buffer:item:create:cogwheel",
+          "to": "create:sequenced_assembly/precision_mechanism",
+          "resourceChoices": [
+            "item:create:cogwheel"
+          ],
+          "quantity": 5,
+          "quantityBasis": "assembly_step_consumable",
+          "direction": "toward_workstation",
+          "evidence": "candidate_requires_admission_filter_and_rate"
+        },
+        {
+          "from": "buffer:item:create:large_cogwheel",
+          "to": "create:sequenced_assembly/precision_mechanism",
+          "resourceChoices": [
+            "item:create:large_cogwheel"
+          ],
+          "quantity": 5,
+          "quantityBasis": "assembly_step_consumable",
+          "direction": "toward_workstation",
+          "evidence": "candidate_requires_admission_filter_and_rate"
+        },
+        {
+          "from": "buffer:item:minecraft:iron_nugget",
+          "to": "create:sequenced_assembly/precision_mechanism",
+          "resourceChoices": [
+            "item:minecraft:iron_nugget"
+          ],
+          "quantity": 5,
+          "quantityBasis": "assembly_step_consumable",
+          "direction": "toward_workstation",
+          "evidence": "candidate_requires_admission_filter_and_rate"
+        },
+        {
+          "from": "create:sequenced_assembly/precision_mechanism",
+          "to": "buffer:item:create:precision_mechanism",
+          "resourceChoices": [
+            "item:create:precision_mechanism"
+          ],
+          "quantity": 1,
+          "quantityBasis": "declared_output_per_attempt",
+          "direction": "away_from_workstation",
+          "evidence": "candidate_requires_actual_receipt"
+        },
+        {
+          "from": "create:sequenced_assembly/precision_mechanism",
+          "to": "buffer:item:create:golden_sheet",
+          "resourceChoices": [
+            "item:create:golden_sheet"
+          ],
+          "quantity": 1,
+          "quantityBasis": "declared_output_per_attempt",
+          "direction": "away_from_workstation",
+          "evidence": "candidate_requires_actual_receipt"
+        },
+        {
+          "from": "create:sequenced_assembly/precision_mechanism",
+          "to": "buffer:item:create:andesite_alloy",
+          "resourceChoices": [
+            "item:create:andesite_alloy"
+          ],
+          "quantity": 1,
+          "quantityBasis": "declared_output_per_attempt",
+          "direction": "away_from_workstation",
+          "evidence": "candidate_requires_actual_receipt"
+        },
+        {
+          "from": "create:sequenced_assembly/precision_mechanism",
+          "to": "buffer:item:create:cogwheel",
+          "resourceChoices": [
+            "item:create:cogwheel"
+          ],
+          "quantity": 1,
+          "quantityBasis": "declared_output_per_attempt",
+          "direction": "away_from_workstation",
+          "evidence": "candidate_requires_actual_receipt"
+        },
+        {
+          "from": "create:sequenced_assembly/precision_mechanism",
+          "to": "buffer:item:minecraft:gold_nugget",
+          "resourceChoices": [
+            "item:minecraft:gold_nugget"
+          ],
+          "quantity": 1,
+          "quantityBasis": "declared_output_per_attempt",
+          "direction": "away_from_workstation",
+          "evidence": "candidate_requires_actual_receipt"
+        },
+        {
+          "from": "create:sequenced_assembly/precision_mechanism",
+          "to": "buffer:item:create:shaft",
+          "resourceChoices": [
+            "item:create:shaft"
+          ],
+          "quantity": 1,
+          "quantityBasis": "declared_output_per_attempt",
+          "direction": "away_from_workstation",
+          "evidence": "candidate_requires_actual_receipt"
+        },
+        {
+          "from": "create:sequenced_assembly/precision_mechanism",
+          "to": "buffer:item:create:crushed_raw_gold",
+          "resourceChoices": [
+            "item:create:crushed_raw_gold"
+          ],
+          "quantity": 1,
+          "quantityBasis": "declared_output_per_attempt",
+          "direction": "away_from_workstation",
+          "evidence": "candidate_requires_actual_receipt"
+        },
+        {
+          "from": "create:sequenced_assembly/precision_mechanism",
+          "to": "buffer:item:minecraft:iron_ingot",
+          "resourceChoices": [
+            "item:minecraft:iron_ingot"
+          ],
+          "quantity": 1,
+          "quantityBasis": "declared_output_per_attempt",
+          "direction": "away_from_workstation",
+          "evidence": "candidate_requires_actual_receipt"
+        },
+        {
+          "from": "create:sequenced_assembly/precision_mechanism",
+          "to": "buffer:item:minecraft:clock",
+          "resourceChoices": [
+            "item:minecraft:clock"
+          ],
+          "quantity": 1,
+          "quantityBasis": "declared_output_per_attempt",
+          "direction": "away_from_workstation",
+          "evidence": "candidate_requires_actual_receipt"
+        }
+      ],
+      "checks": [
+        {
+          "id": "reversible_cycle",
+          "state": "requires_seed_or_external_feed",
+          "evidence": "Potential SCC in active alternatives. This route requires an explicit breaking edge, opening inventory or external acquisition."
+        },
+        {
+          "id": "recipe_metadata",
+          "state": "partial",
+          "evidence": "create-6.0.10-sequence"
+        },
+        {
+          "id": "machine_capacity",
+          "state": "unknown",
+          "evidence": "Measure effective cycle, parallel utilization and delivered throughput at the specified conditions."
+        },
+        {
+          "id": "power_and_heat",
+          "state": "unknown",
+          "evidence": "Verify native RPM, SU headroom, heating and stability at each explicitly bound machine."
+        },
+        {
+          "id": "output_logistics",
+          "state": "unknown",
+          "evidence": "Observe ordered transfer legs, receiving capacity and buffer balance; verify identity separately."
+        },
+        {
+          "id": "workpiece_continuity",
+          "state": "unknown",
+          "evidence": "Verify each native workpiece marker and ordered handoff over the declared loops before qualifying throughput."
+        }
+      ]
+    }
+  ],
+  "totalProducers": 2,
+  "capacityFormula": "ceil(required_batches_per_interval * verified_effective_cycle_seconds / interval_seconds); use measured sustainable rate for shared machines and logistics",
+  "scope": "read_only_metadata_and_audited_rules; verification uses explicit world positions through evaluate_production_route and trace_material_provenance"
+}

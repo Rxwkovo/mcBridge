@@ -22,6 +22,84 @@ export interface ToolAnnotations {
 
 /** Only reads the game. */
 export const READ: ToolAnnotations = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
+
+/** Requires a separate opt-in on both MCP and Bridge; excluded from the v1.0 catalogue. */
+export const EXPERIMENTAL_RECIPE_TOOLS: ToolDef[] = [
+  { name: "get_recipe_decoder_capabilities", method: "experimental.recipeCapabilities", title: "Recipe decoder capabilities", description: "Experimental runtime recipe epoch, decoder coverage and bounded index progress. Partial metadata does not prove executable machine conditions.", inputSchema: {}, annotations: READ },
+  { name: "inspect_process_recipe", method: "experimental.recipeInspect", title: "Inspect runtime process recipe", description: "Decode an active server recipe using audited contracts. Unknown fields stay explicit; does not execute or roll recipes.", inputSchema: { epoch: z.string().max(32), recipeId: z.string().max(256) }, annotations: READ },
+  { name: "find_production_recipes", method: "experimental.recipeFind", title: "Find production routes", description: "Read a stable page of producers from the current immutable index. Supply item:namespace:id or fluid:namespace:id and the current epoch. Reload invalidates all pages.", inputSchema: { epoch: z.string().max(32), target: z.string().max(270), offset: z.number().int().min(0).max(32768).optional(), limit: z.number().int().min(1).max(50).optional() }, annotations: READ },
+  { name: "query_recipe_graph", method: "experimental.recipeGraph", title: "Query production dependency graph", description: "Experimental bounded alternative-route graph. Reports missing dependencies and cycles; not a globally optimized bill of materials or a guarantee of production.", inputSchema: { epoch: z.string().max(32), mode: z.enum(["inline", "start", "page", "cancel"]).optional(), job: z.string().max(128).optional(), offset: z.number().int().min(0).optional(), limit: z.number().int().min(1).max(50).optional(), target: z.string().max(270).optional(), depth: z.number().int().min(0).max(12).optional(), maxRoutes: z.number().int().min(1).max(128).optional(), amount: z.number().int().min(1).max(1_000_000_000).optional(), routes: z.record(z.string().max(512), z.string().max(512)).optional(), alternatives: z.record(z.string().max(512), z.string().max(512)).optional() }, annotations: READ },
+];
+const worldPosition = z.object({ dimension: z.string().max(256).optional(),
+  x: z.number().int().min(-30_000_000).max(30_000_000), y: z.number().int().min(-2048).max(2047),
+  z: z.number().int().min(-30_000_000).max(30_000_000) });
+
+/** Explicit opt-in, in addition to the runtime recipe tools. */
+export const EXPERIMENTAL_PRODUCTION_TOOLS: ToolDef[] = [
+  { name: "get_machine_semantics_capabilities", method: "experimental.machineSemanticsCapabilities", title: "Machine semantics capabilities", description: "Versioned native Create machine requirements and limits of live evidence.", inputSchema: {}, annotations: READ },
+  { name: "inspect_machine_semantics", method: "experimental.machineSemanticsInspect", title: "Inspect machine requirements", description: "Inspect requirements for a live recipe ID, including ordered assembly steps, alternative devices and unknown conditions.", inputSchema: { epoch: z.string().max(32), recipeId: z.string().max(256) }, annotations: READ },
+  { name: "evaluate_production_route", method: "experimental.productionEvaluate", title: "Evaluate selected production stages", description: "Read-only evidence about a selected recipe route segment. Dependencies are keyed by recipe ID in parent-before-child order. Bind explicit positions by recipe or assembly step ID. Returns confirmed blockers and unverified conditions without authorizing execution.", inputSchema: { epoch: z.string().max(32), recipeId: z.string().max(256), target: z.string().max(270).optional(),
+    dependencies: z.record(z.string().max(256), z.object({ parentRecipeId: z.string().max(256) })).optional(),
+    positions: z.record(z.string().max(256), worldPosition).optional() }, annotations: READ },
+];
+
+const executionPosition = z.object({
+  x: z.number().int().min(-30_000_000).max(30_000_000),
+  y: z.number().int().min(-2048).max(2047),
+  z: z.number().int().min(-30_000_000).max(30_000_000),
+});
+export const EXECUTION_EVIDENCE_TOOL: ToolDef = {
+  name: "evaluate_execution_chain", method: "experimental.executionEvidence", title: "Observe native execution evidence",
+  description: "Experimental read-only Mixer and Depot observations, with Press and Deployer clocks when recipe identity is unavailable. Start, sample or cancel an owner-bound lease. Delivery requires an explicit adjacent receiver and audited native evidence.",
+  inputSchema: { epoch: z.string().max(32), mode: z.enum(["start", "sample", "cancel"]), recipeId: z.string().max(256).optional(),
+    position: executionPosition.optional(), receiver: executionPosition.optional(), dimension: z.string().max(256).optional(),
+    handle: z.string().length(43).optional(), eventAfter: z.number().int().nonnegative().optional() }, annotations: READ,
+};
+
+export const MATERIAL_PROVENANCE_TOOL: ToolDef = {
+  name: "trace_material_provenance", method: "experimental.materialProvenance", title: "Trace observed material transfers",
+  description: "Read-only evidence graph for one unpatched item identity over explicitly scoped loaded coordinates. Separate direct receiving edges and local batch links from possible upstream sources and unexplained balance residuals.",
+  inputSchema: { epoch: z.string().max(32), mode: z.enum(["start", "read", "cancel"]),
+    itemId: z.string().max(256).optional(), positions: z.array(executionPosition).min(1).max(24).optional(),
+    dimension: z.string().max(256).optional(), handle: z.string().length(43).optional(),
+    after: z.number().int().nonnegative().optional(), untilSequence: z.number().int().nonnegative().optional(),
+    limit: z.number().int().min(1).max(32).optional() }, annotations: READ,
+};
+
+const FACTORY_PLAN_TOOL: ToolDef = {
+  name: "create_factory_plan", method: "experimental.factoryPlan", title: "Generate evidence-constrained factory candidates",
+  description: "Experimental read-only planning from live recipe metadata. Start, read or cancel a bounded plan job. Evaluates candidate route constraints and leaves working capacity and physical layout for explicit verification.",
+  inputSchema: { epoch: z.string().max(32), mode: z.enum(["start", "read", "cancel"]), planId: z.string().length(43).optional(),
+    target: z.string().max(270).optional(), quantity: z.number().int().min(1).max(1_000_000_000).optional(),
+    per: z.enum(["second", "minute", "hour"]).optional(), depth: z.number().int().min(0).max(12).optional(),
+    graphLimit: z.number().int().min(1).max(96).optional(), candidateLimit: z.number().int().min(1).max(4).optional(),
+    producerOffset: z.number().int().min(0).max(32768).optional(),
+    routes: z.record(z.string().max(512), z.string().max(512)).optional(),
+    alternatives: z.record(z.string().max(512), z.string().max(512)).optional(),
+    initialMaterials: z.record(z.string().max(270), z.number().int().min(0).max(1_000_000_000)).optional(),
+    preferMachines: z.array(z.string().regex(/^[a-z0-9_]{1,64}$/)).max(24).optional(),
+    forbidMachines: z.array(z.string().regex(/^[a-z0-9_]{1,64}$/)).max(24).optional(),
+    powerBudgetSu: z.number().min(0).max(1_000_000_000).optional(),
+    area: z.object({ dimension: z.string().max(256), minimum: executionPosition, maximum: executionPosition }).optional() },
+  annotations: READ,
+};
+
+export function recipeTools(production: boolean, execution = false, provenance = false,
+  closure = false, planner = false): ToolDef[] {
+  if (!production) return EXPERIMENTAL_RECIPE_TOOLS;
+  return [...EXPERIMENTAL_RECIPE_TOOLS.map(def => def.method !== "experimental.recipeGraph" ? def : {
+    ...def,
+    description: def.description + " Start mode supports an opt-in capture budget and root producer offset. Page the captured graph and follow explicit frontier resources for separate subgraphs.",
+    inputSchema: { ...def.inputSchema, captureRoutes: z.number().int().min(1).max(2048).optional(),
+      producerOffset: z.number().int().min(0).max(32768).optional() },
+  }), ...EXPERIMENTAL_PRODUCTION_TOOLS, ...(execution ? [EXECUTION_EVIDENCE_TOOL] : []),
+    ...(execution && provenance ? [closure ? {
+      ...MATERIAL_PROVENANCE_TOOL,
+      description: MATERIAL_PROVENANCE_TOOL.description + " Optional fluidId observes audited native tank receipts. Path legs and lot continuity are reported independently.",
+      inputSchema: { ...MATERIAL_PROVENANCE_TOOL.inputSchema, fluidId: z.string().max(256).optional(),
+        path: z.array(z.number().int().min(0).max(23)).min(2).max(12).optional() },
+    } : MATERIAL_PROVENANCE_TOOL] : []), ...(planner ? [FACTORY_PLAN_TOOL] : [])];
+}
 /** Changes the world or inventories in a way that cannot simply be undone; repeating it acts again. */
 export const WRITE: ToolAnnotations = { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false };
 /** Replaces state with the given value; repeating the same call changes nothing more. */

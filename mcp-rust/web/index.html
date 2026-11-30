@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>mcBridge · 工厂监控</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="brand-mark" aria-hidden="true"></span><span>mcBridge</span><span class="brand-tail">工厂监控</span></div>
+    <div class="connection"><span id="connection-light" class="lamp"></span><span id="connection-text">正在连接</span><time id="sample-time">等待采样</time></div>
+  </header>
+  <main class="workspace">
+    <aside class="rail" aria-label="监控范围">
+      <div class="rail-header"><h2>监控范围</h2><span id="monitor-count" class="counter">—</span></div>
+      <div id="monitor-list" class="list"></div>
+      <div class="rail-header network-header"><h2>动力网络</h2><span id="network-count" class="counter">—</span></div>
+      <div id="network-list" class="list"></div>
+      <p id="game-version" class="version"></p>
+    </aside>
+    <section class="main">
+      <div class="heading"><div><h1>工厂总览</h1><p id="scope">从 Minecraft 获取实时数据</p></div><button id="refresh" class="button" type="button">刷新</button></div>
+      <div class="metrics" aria-label="实时指标">
+        <div class="metric"><h2>观测设备</h2><p id="device-count">—</p><small>已采样点位</small></div>
+        <div class="metric"><h2>应力消耗</h2><p id="stress">—</p><small id="capacity">容量未观测</small></div>
+        <div class="metric"><h2>最高绝对转速</h2><p id="rpm">—</p><small>已观测动力设备</small></div>
+        <div class="metric"><h2>实测边界流量</h2><p id="throughput">—</p><small id="meter-caption">需要已配置的计量器</small></div>
+      </div>
+      <div class="panel diagram">
+        <div class="panel-header"><div><h2>设备与动力拓扑</h2><p>按世界 X / Z 投影</p></div><div class="controls"><select id="dimension" aria-label="维度"></select><button id="zoom-out" class="button icon" aria-label="缩小">−</button><button id="zoom-in" class="button icon" aria-label="放大">+</button><button id="fit" class="button">适配</button></div></div>
+        <div id="graph-frame" class="graph-frame"><canvas id="graph" aria-label="设备位置和已观察的动力连线"></canvas><p id="graph-empty" class="empty">等待设备采样</p></div>
+        <div class="diagram-foot"><span><i class="key live"></i>动力关系</span><span><i class="key flow"></i>计量器交付边界</span><span><i class="key point"></i>设备点位</span><span id="topology-count"></span></div>
+      </div>
+      <div class="panel trends">
+        <div class="panel-header"><div><h2>历史趋势</h2><p>按采样墙钟时间显示</p></div><div class="controls"><select id="series" aria-label="指标"></select><select id="range" aria-label="时间范围"><option value="900000">15 分钟</option><option value="3600000">1 小时</option><option value="0">全部保留样本</option></select></div></div>
+        <div class="chart-frame"><canvas id="chart" aria-label="时间序列曲线"></canvas><p id="trend-empty" class="empty">等待历史样本</p></div>
+      </div>
+    </section>
+    <aside class="detail" aria-label="设备详情与异常">
+      <div class="panel detail-panel">
+        <div class="panel-header"><h2>设备详情</h2></div>
+        <div class="detail-body"><select id="devices" aria-label="设备"></select><div id="device-detail" class="device-detail"></div></div>
+      </div>
+      <div class="panel alerts-panel">
+        <div class="panel-header"><h2>异常与采集提示</h2><span id="alert-count" class="counter">—</span></div>
+        <div id="alerts" class="alerts"></div>
+      </div>
+      <div class="panel meter-panel">
+        <div class="panel-header"><h2>生产边界计量</h2></div>
+        <div id="meters" class="alerts"></div>
+      </div>
+    </aside>
+  </main>
+  <footer><span>数据源 · Minecraft Bridge</span><span id="cadence">本地采集</span></footer>
+</body>
+</html>

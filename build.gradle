@@ -62,3 +62,7 @@ processResources {
 	}
 	exclude 'META-INF/neoforge.mods.toml'
 }
+
+jar {
+	from(rootProject.file("LICENSE"))
+}

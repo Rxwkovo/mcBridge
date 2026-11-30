@@ -19,8 +19,16 @@ import dev.mcpfabric.handlers.support.RegionCursor;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceKey;
+//? if <1.21.11 {
 import net.minecraft.resources.ResourceLocation;
+//?} else
+/*import net.minecraft.resources.Identifier;*/
 import net.minecraft.world.item.ItemStack;
+//? if >=1.21.2 {
+import net.minecraft.world.item.crafting.display.SlotDisplayContext;
+//?}
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -188,23 +196,54 @@ public final class WorldHandlers {
 			Gates.registryRead();
 			return onServerRegistry(server -> {
 				String id = ctx.getString("recipeId"), input = ctx.optString("inputItem", null);
+				//? if <1.21.11 {
 				ResourceLocation key = ResourceLocation.tryParse(id);
+				//?} else
+				/*Identifier key = Identifier.tryParse(id);*/
 				if (key == null || id.length() > 256) throw RpcException.badRequest("Invalid recipeId.");
-				var holder = server.getRecipeManager().byKey(key).orElseThrow(() -> RpcException.notFound("Recipe not loaded."));
+				//? if <1.21.2 {
+				/*var holder = server.getRecipeManager().byKey(key).orElseThrow(() -> RpcException.notFound("Recipe not loaded."));*/
+				//?} else
+				var holder = server.getRecipeManager().byKey(ResourceKey.create(Registries.RECIPE, key)).orElseThrow(() -> RpcException.notFound("Recipe not loaded."));
 				var recipe = holder.value(); JsonObject out = new JsonObject();
 				out.addProperty("recipeId", key.toString()); out.addProperty("type", BuiltInRegistries.RECIPE_TYPE.getKey(recipe.getType()).toString());
 				out.addProperty("source", "active_server_recipe_manager"); out.addProperty("gameTime", server.overworld().getGameTime());
-				ItemStack result = recipe.getResultItem(server.registryAccess());
+				//? if <1.21.2 {
+				/*ItemStack result = recipe.getResultItem(server.registryAccess());*/
+				//?} else {
+				ItemStack result = ItemStack.EMPTY;
+				var displayContext = SlotDisplayContext.fromLevel(server.overworld());
+				for (var display : recipe.display()) {
+					ItemStack candidate = display.result().resolveForFirstStack(displayContext);
+					if (!candidate.isEmpty()) {
+						result = candidate;
+						break;
+					}
+				}
+				//?}
 				if (!result.isEmpty()) { JsonObject item = new JsonObject(); item.addProperty("id", BuiltInRegistries.ITEM.getKey(result.getItem()).toString()); item.addProperty("count", result.getCount()); out.add("displayResult", item); }
 				else out.addProperty("displayResultStatus", "unavailable_or_dynamic");
-				var ingredients = recipe.getIngredients(); out.addProperty("ingredientCount", ingredients.size());
+				//? if <1.21.2 {
+				/*var ingredients = recipe.getIngredients();*/
+				//?} else
+				var ingredients = recipe.placementInfo().ingredients();
+				out.addProperty("ingredientCount", ingredients.size());
 				if (input != null) {
+					//? if <1.21.11 {
 					ResourceLocation inputKey = ResourceLocation.tryParse(input);
+					//?} else
+					/*Identifier inputKey = Identifier.tryParse(input);*/
 					if (inputKey == null || input.length() > 256 || !BuiltInRegistries.ITEM.containsKey(inputKey)) throw RpcException.badRequest("Unknown inputItem.");
 					if (ingredients.size() > 16) out.addProperty("inputMatchStatus", "too_many_ingredients");
-					else { ItemStack candidate = new ItemStack(BuiltInRegistries.ITEM.get(inputKey)); JsonArray matches = new JsonArray();
+					else {
+						//? if <1.21.2 {
+						/*ItemStack candidate = new ItemStack(BuiltInRegistries.ITEM.get(inputKey));*/
+						//?} else
+						ItemStack candidate = new ItemStack(BuiltInRegistries.ITEM.getValue(inputKey));
+						JsonArray matches = new JsonArray();
 						for (var ingredient : ingredients) matches.add(ingredient.test(candidate));
-						out.add("inputMatchesIngredient", matches); }
+						out.add("inputMatchesIngredient", matches);
+					}
 				}
 				out.addProperty("note", "Display result and per-ingredient candidate matches do not prove a complete recipe match or account for dynamic outputs.");
 				return out;

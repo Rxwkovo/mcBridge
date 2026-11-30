@@ -1,5 +1,19 @@
 # MechAgent Bridge
 
+English · [简体中文](README.zh-CN.md)
+
+Development-only v1.1-B recipe tools (`get_recipe_decoder_capabilities`, `inspect_process_recipe`, `find_production_recipes`, `query_recipe_graph`) require both the Bridge JVM flag `-Dmechagent.experimentalRecipeIntelligence=true` and MCP environment `MECHAGENT_EXPERIMENTAL_RECIPES=true`. They are excluded from the default catalogue and v1.0 release. See the [ongoing recipe acceptance report](docs/research/v1.1b-runtime-recipe-intelligence-report.md) for verified scope and remaining work.
+
+The v1.1-C NeoForge experiment adds `get_machine_semantics_capabilities`, `inspect_machine_semantics` and `evaluate_production_route`. Also set `-Dmechagent.experimentalProductionFeasibility=true` and `MECHAGENT_EXPERIMENTAL_PRODUCTION=true` to use it. World checks require explicit positions and world-read permission. The assessment separates machine requirements, live observations and evidence of ongoing processing.
+
+The v1.1-D experiment adds `evaluate_execution_chain`. In addition to the recipe and feasibility switches, enable `-Dmechagent.experimentalExecutionEvidence=true` and `MECHAGENT_EXPERIMENTAL_EXECUTION=true`. It observes selected native Create machines and item paths under a short-lived read lease. The tool separates observed recipe activity, committed production, downstream receipt and uncertain correlations.
+
+The v1.1-E NeoForge experiment adds `trace_material_provenance`. In addition to the B–D switches, enable `-Dmechagent.experimentalMaterialProvenance=true` and `MECHAGENT_EXPERIMENTAL_PROVENANCE=true`. It observes named positions on Create 6.0.10 under a short-lived read lease. Direct receipt, candidate origin, opening topology and local stock balance have separate evidence. See the [v1.1-E report](docs/research/v1.1e-material-provenance-logistics-report.md) for the supported native boundaries and measured coverage.
+
+The v1.1-F logistics experiment extends that tool with audited Belt-to-Funnel storage receipts, native controller-tank receipt, sequence gap ranges and explicit path-leg evidence. Enable `-Dmechagent.experimentalLogisticsClosure=true` and `MECHAGENT_EXPERIMENTAL_LOGISTICS_CLOSURE=true` in addition to the B–E switches for path and fluid inputs. See the [logistics report](docs/research/v1.1f-logistics-closure-report.md).
+
+Factory Planner v0 is separately enabled with the B/C switches, `-Dmechagent.experimentalFactoryPlanner=true` and `MECHAGENT_EXPERIMENTAL_FACTORY_PLANNER=true`. Use `create_factory_plan` to start, read and cancel a candidate plan job built from live recipe metadata. Capacity and physical layout require independent checks. See the [planner report](docs/research/factory-planner-v0-report.md).
+
 MechAgent Bridge connects a local MCP client to Minecraft so it can inspect a Create factory, follow production, and make bounded changes in a work area you authorize. The project derives from [MCP Fabric](https://github.com/denfry/mcpfabric). It keeps the original MIT license, copyright and internal `mcpfabric` mod ID for compatibility.
 
 [GitHub Release v1.0.0](https://github.com/Rxwkovo/mcBridge/releases/tag/v1.0.0) · [NeoForge JAR](https://github.com/Rxwkovo/mcBridge/releases/download/v1.0.0/mechagent-bridge-neoforge-1.0.0.jar) · [MCP server ZIP](https://github.com/Rxwkovo/mcBridge/releases/download/v1.0.0/mechagent-bridge-mcp-server-1.0.0.zip) · [SHA-256](https://github.com/Rxwkovo/mcBridge/releases/download/v1.0.0/SHA256SUMS.txt)

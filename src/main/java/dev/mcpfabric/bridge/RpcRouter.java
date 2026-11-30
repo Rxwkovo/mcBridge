@@ -52,6 +52,10 @@ public final class RpcRouter {
 
 	/** Dispatch a call, returning a full RPC envelope ({ok:true,result} or {ok:false,error}). */
 	public JsonObject dispatch(String method, JsonObject params) {
+		return dispatch(method, params, RequestPrincipal.UNAUTHENTICATED, null);
+	}
+
+	JsonObject dispatch(String method, JsonObject params, RequestPrincipal principal, String credentialId) {
 		if (method == null || method.isBlank()) {
 			return Json.envelopeError("bad_request", "Missing 'method'.", null);
 		}
@@ -60,17 +64,17 @@ public final class RpcRouter {
 			return Json.envelopeError("unknown_method", "No such method: " + method, null);
 		}
 		long start = System.nanoTime();
-		JsonObject envelope = invoke(handler, method, params);
+		JsonObject envelope = invoke(handler, method, params, principal, credentialId);
 		AuditLog log = audit;
 		if (log != null) log.record(method, params, envelope, (System.nanoTime() - start) / 1_000_000);
 		return envelope;
 	}
 
-	private JsonObject invoke(RpcHandler handler, String method, JsonObject params) {
+	private JsonObject invoke(RpcHandler handler, String method, JsonObject params, RequestPrincipal principal, String credentialId) {
 		try {
 			Guard g = guard;
 			if (g != null) g.check(method, params);
-			JsonElement result = handler.handle(new RpcContext(method, params));
+			JsonElement result = handler.handle(new RpcContext(method, params, principal, credentialId));
 			return Json.envelopeOk(result);
 		} catch (RpcException e) {
 			return Json.envelopeError(e.code(), e.getMessage(), e.data());
