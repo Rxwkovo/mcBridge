@@ -1,5 +1,7 @@
 # MechAgent Bridge
 
+English · [简体中文](README.zh-CN.md)
+
 Development-only v1.1-B recipe tools (`get_recipe_decoder_capabilities`, `inspect_process_recipe`, `find_production_recipes`, `query_recipe_graph`) require both the Bridge JVM flag `-Dmechagent.experimentalRecipeIntelligence=true` and MCP environment `MECHAGENT_EXPERIMENTAL_RECIPES=true`. They are excluded from the default catalogue and v1.0 release. See the [ongoing recipe acceptance report](docs/research/v1.1b-runtime-recipe-intelligence-report.md) for verified scope and remaining work.
 
 The v1.1-C NeoForge experiment adds `get_machine_semantics_capabilities`, `inspect_machine_semantics` and `evaluate_production_route`. Also set `-Dmechagent.experimentalProductionFeasibility=true` and `MECHAGENT_EXPERIMENTAL_PRODUCTION=true` to use it. World checks require explicit positions and world-read permission. The assessment separates machine requirements, live observations and evidence of ongoing processing.
