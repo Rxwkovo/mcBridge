@@ -105,6 +105,7 @@ public final class InteractHandlers {
 						+ "enableWorldWrite=true. Use mode 'survival' to mine the block.");
 			}
 			boolean broke = ServerSide.call(level, () -> {
+				Gates.notPaused();
 				ServerPlayer breaker = level.getServer().getPlayerList().getPlayer(aim.player());
 				return level.destroyBlock(pos, true, breaker);
 			});
@@ -207,6 +208,7 @@ public final class InteractHandlers {
 			ServerLevel level = ServerSide.level(aim.dimension());
 			Float before = level == null ? null : ServerSide.call(level, () -> serverHealth(level, aim.entity()));
 			ClientMc.call(() -> {
+				requireControl();
 				LocalPlayer p = ClientMc.player();
 				ClientMc.gameMode().attack(p, findEntity(uuid));
 				swingAttack(p);

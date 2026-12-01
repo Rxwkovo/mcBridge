@@ -13,6 +13,28 @@ class WorkAreaPolicyTest {
 	@TempDir Path root;
 
 	@Test
+	void hotChecksRetainPolicyAndDoNotReadFilesPerEvent() throws Exception {
+		Path world = Files.createDirectory(root.resolve("loaded-world"));
+		var policyJson = JsonParser.parseString("""
+				{"enabled":true,"areas":[{"id":"work","dimension":"minecraft:overworld",
+				"min":{"x":0,"y":0,"z":0},"max":{"x":1,"y":1,"z":1}}]}
+				""").getAsJsonObject();
+		policyJson.addProperty("worldPath", world.toString());
+		var reads = new java.util.concurrent.atomic.AtomicInteger();
+		Path file = root.resolve("working-policy.json");
+		try (var policy = new WorkAreaPolicy((path, max) -> {
+			reads.incrementAndGet();
+			return policyJson.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+		}, 10, () -> 1)) {
+			var loaded = policy.requireCached(file, world, "work", "minecraft:overworld");
+			for (int i = 0; i < 1000; i++) {
+				assertSame(loaded, policy.requireCached(file, world, "work", "minecraft:overworld"));
+			}
+			assertEquals(1, reads.get());
+		}
+	}
+
+	@Test
 	void changesAndRestoresAccessWithoutRestart() throws Exception {
 		var policy = new WorkAreaPolicy();
 		Path file = root.resolve("work.json"), world = Files.createDirectory(root.resolve("world"));

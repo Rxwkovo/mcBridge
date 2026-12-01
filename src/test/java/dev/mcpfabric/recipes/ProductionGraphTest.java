@@ -78,4 +78,11 @@ class ProductionGraphTest {
 		assertEquals(Map.of("fluid:waste", 100L), plan.guaranteedCoproducts());
 		assertEquals(3L, plan.surplus().get("item:a"));
 	}
+
+	@Test void preservesWorldAndEpochMetadata() {
+		var graph = new ProductionGraph("world-alpha", 42L, List.of(recipe("r1", List.of("item:ore"), "item:ingot", 1, 1)));
+		assertEquals("world-alpha", graph.world());
+		assertEquals(42L, graph.epoch());
+		assertEquals(42L, graph.query("item:ingot", 2, 10, () -> false).epoch());
+	}
 }

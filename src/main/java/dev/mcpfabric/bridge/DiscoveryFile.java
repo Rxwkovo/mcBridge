@@ -5,11 +5,10 @@ import dev.mcpfabric.McpFabric;
 import dev.mcpfabric.config.McpConfig;
 
 import java.io.IOException;
-import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
-import java.nio.file.attribute.PosixFilePermissions;
 
 /**
  * {@code ~/.mcpfabric/bridge.json}: where the running bridge listens and its token, so the MCP server
@@ -26,49 +25,50 @@ public final class DiscoveryFile {
 	}
 
 	public static void write(McpConfig config) {
+		write(config, path());
+	}
+
+	static void write(McpConfig config, Path file) {
+		var platform = McpFabric.platform();
+		write(config, file,
+				platform != null && platform.isClient() ? "client" : "dedicated_server",
+				platform != null ? platform.loader() : "unknown",
+				platform != null ? platform.minecraftVersion() : "unknown");
+	}
+
+	static void write(McpConfig config, Path file, String side, String loader, String minecraftVersion) {
 		if (!config.writeDiscoveryFile) return;
-		Path file = path();
 		try {
-			Files.createDirectories(file.getParent());
 			JsonObject o = new JsonObject();
 			String host = "0.0.0.0".equals(config.host) || "::".equals(config.host) ? "127.0.0.1" : config.host;
 			if (host.indexOf(':') >= 0 && !host.startsWith("[")) host = "[" + host + "]";
 			o.addProperty("url", "http://" + host + ":" + config.port);
 			if (config.requireAuth) o.addProperty("token", config.token);
 			o.addProperty("pid", ProcessHandle.current().pid());
-			o.addProperty("side", McpFabric.platform().isClient() ? "client" : "dedicated_server");
-			o.addProperty("loader", McpFabric.platform().loader());
-			o.addProperty("minecraftVersion", McpFabric.platform().minecraftVersion());
-			Path tmp = file.resolveSibling("bridge.json." + ProcessHandle.current().pid() + ".tmp");
-			Files.writeString(tmp, o.toString());
-			ownerOnly(tmp);
-			try {
-				Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-			} catch (AtomicMoveNotSupportedException e) {
-				Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);
+			o.addProperty("side", side);
+			o.addProperty("loader", loader);
+			o.addProperty("minecraftVersion", minecraftVersion);
+			boolean restricted = OwnerOnlyFiles.writeAtomically(file, o.toString());
+			if (!restricted) {
+				OwnerOnlyFiles.logWarn("[mcpfabric] could not apply owner-only permissions to {}", file);
 			}
 		} catch (IOException | RuntimeException e) {
-			McpFabric.LOGGER.warn("[mcpfabric] could not write {}: {}", file, e.toString());
+			OwnerOnlyFiles.logWarn("[mcpfabric] could not write {} ({})", file, e.getClass().getSimpleName());
 		}
 	}
 
 	/** Removes the file if this process wrote it; another game may have written it since. */
 	public static void remove() {
-		Path file = path();
-		try {
-			if (!Files.exists(file)) return;
-			JsonObject o = Json.GSON.fromJson(Files.readString(file), JsonObject.class);
-			if (o != null && o.has("pid") && o.get("pid").getAsLong() == ProcessHandle.current().pid()) Files.deleteIfExists(file);
-		} catch (IOException | RuntimeException e) {
-			McpFabric.LOGGER.debug("[mcpfabric] could not remove {}: {}", file, e.toString());
-		}
+		remove(path());
 	}
 
-	private static void ownerOnly(Path file) throws IOException {
+	static void remove(Path file) {
 		try {
-			Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rw-------"));
-		} catch (UnsupportedOperationException e) {
-			// Windows: the user's profile folder is already private to the user.
+			if (!Files.exists(file, LinkOption.NOFOLLOW_LINKS) || Files.isSymbolicLink(file)) return;
+			JsonObject o = Json.GSON.fromJson(Files.readString(file, StandardCharsets.UTF_8), JsonObject.class);
+			if (o != null && o.has("pid") && o.get("pid").getAsLong() == ProcessHandle.current().pid()) Files.deleteIfExists(file);
+		} catch (IOException | RuntimeException e) {
+			OwnerOnlyFiles.logDebug("[mcpfabric] could not remove {} ({})", file, e.getClass().getSimpleName());
 		}
 	}
 }

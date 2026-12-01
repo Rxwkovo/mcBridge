@@ -37,6 +37,11 @@ public final class Gates {
 	 */
 	public static void uiControl() throws RpcException {
 		playerControl();
+		uiRead();
+	}
+
+	/** Read-only UI inspection ({@code ui.widgets}): checks {@code enableUiControl} without acquiring control. */
+	public static void uiRead() throws RpcException {
 		if (!McpFabric.config().enableUiControl) {
 			throw RpcException.unavailable("UI control is disabled in mcpfabric.config.json (enableUiControl=false).");
 		}
@@ -48,10 +53,15 @@ public final class Gates {
 	 * gated, so stopping always works.
 	 */
 	public static void supervised() throws RpcException {
+		supervisedRead();
+		notPaused();
+	}
+
+	/** Read-only supervised status ({@code supervised.status}): keeps working while the AI is paused. */
+	public static void supervisedRead() throws RpcException {
 		if (!McpFabric.config().enableSupervisedControl) {
 			throw RpcException.unavailable("Supervised control is disabled in mcpfabric.config.json (enableSupervisedControl=false).");
 		}
-		notPaused();
 	}
 
 	/** Screenshots and scene descriptions. */
@@ -72,6 +82,15 @@ public final class Gates {
 		if (!McpFabric.config().enableCommands) {
 			throw RpcException.unavailable("Commands are disabled in mcpfabric.config.json (enableCommands=false).");
 		}
+		notPaused();
+	}
+
+	/** Server-side world and entity mutations. */
+	public static void worldWrite() throws RpcException {
+		if (!McpFabric.config().enableWorldWrite) {
+			throw RpcException.unavailable("World writes are disabled in mcpfabric.config.json (enableWorldWrite=false).");
+		}
+		notPaused();
 	}
 
 	/**

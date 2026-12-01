@@ -8,7 +8,6 @@ import dev.mcpfabric.config.McpConfig;
 import dev.mcpfabric.events.EventBus;
 import dev.mcpfabric.bridge.SseHub;
 import dev.mcpfabric.handlers.CommandHandlers;
-import dev.mcpfabric.handlers.support.Approvals;
 import dev.mcpfabric.handlers.EntityHandlers;
 import dev.mcpfabric.handlers.InfoHandlers;
 import dev.mcpfabric.handlers.PlayerAdminHandlers;
@@ -75,11 +74,7 @@ public final class McpFabric {
 		sseHub = new SseHub();
 		eventBus = new EventBus(sseHub);
 		router = new RpcRouter();
-		router.setGuard((method, params) -> {
-			if (!dev.mcpfabric.bridge.AccessPolicy.allowed(config.accessMode, config.allowAdmin, method))
-				throw new dev.mcpfabric.bridge.RpcException("forbidden", "RPC is not authorized in the configured access mode.");
-			Approvals.require(method, params);
-		});
+		router.setGuard(dev.mcpfabric.handlers.support.PausePolicy.guard(config));
 		if (config.auditLog) {
 			audit = new AuditLog(platform.configDir().resolveSibling("logs").resolve("mcpfabric-audit.jsonl"));
 			router.setAudit(audit);
@@ -153,6 +148,7 @@ public final class McpFabric {
 	public static void onServerStopped(MinecraftServer server) {
 		dev.mcpfabric.construction.ConstructionService.clear(server);
 		dev.mcpfabric.adapters.CreateNetworkJobs.clear();
+		dev.mcpfabric.adapters.CreateNetworkAdapter.clearSnapshots();
 		dev.mcpfabric.adapters.CreateAdapterProvider.moving().clear();
 		ServerHolder.set(null);
 		if (!platform.isClient()) supervisor.enterContext(null);

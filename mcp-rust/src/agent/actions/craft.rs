@@ -75,11 +75,11 @@ pub(super) async fn craft(rt: &Runtime, ctx: &Context, args: &Value) -> Result<S
         Ok::<_, anyhow::Error>(())
     }
     .await;
-    if attempted_table {
-        let _ = rt.bridge.call("container.close", json!({})).await;
-    } else if result.is_err() {
-        // The 2×2 grid has no open screen to close, so move unused inputs back explicitly.
-        let _ = clear_grid(&rt.bridge).await;
+    if attempted_table || result.is_err() {
+        clear_grid(&rt.bridge).await?;
+        if attempted_table {
+            rt.bridge.call("container.close", json!({})).await?;
+        }
     }
     result?;
     let now = count(&item_counts(&rt.bridge).await?, &item);
@@ -154,13 +154,7 @@ async fn place_by_player(bridge: &Bridge, ctx: &Context, item: &str) -> Result<P
             y: y as f64,
             z: (z + dz) as f64,
         };
-        positions.extend([
-            at,
-            Pos {
-                y: at.y - 1.0,
-                ..at
-            },
-        ]);
+        positions.extend(placement_probes(at));
     }
     let probes = blocks(bridge, &positions, false).await?;
     for [at, below] in probes.as_chunks::<2>().0 {
@@ -202,6 +196,44 @@ async fn place_by_player(bridge: &Bridge, ctx: &Context, item: &str) -> Result<P
     bail!("found no free spot next to you to place {}", short_id(item))
 }
 
+fn placement_probes(at: Pos) -> [Pos; 4] {
+    // At a fractional standing height the floor and the feet can occupy the same block row.
+    [
+        Pos {
+            y: at.y + 1.0,
+            ..at
+        },
+        at,
+        at,
+        Pos {
+            y: at.y - 1.0,
+            ..at
+        },
+    ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tests_both_adjacent_support_heights() {
+        let probes = placement_probes(Pos {
+            x: 1.0,
+            y: 64.0,
+            z: 2.0,
+        });
+        assert_eq!(probes.map(|pos| pos.y), [65.0, 64.0, 64.0, 63.0]);
+    }
+
+    #[test]
+    fn recognizes_inputs_that_must_not_be_dropped_by_closing_the_menu() {
+        let state = json!({"slots": [{"slot": 0, "count": 4}, {"slot": 9, "count": 1}]});
+        assert!(grid_has_inputs(&state, 1..=9));
+        assert!(!grid_has_inputs(&state, 1..=4));
+    }
+}
+
 async fn open_table(rt: &Runtime, ctx: &Context) -> Result<()> {
     let bridge = &rt.bridge;
     let state = container_state(bridge).await?;
@@ -234,7 +266,7 @@ async fn open_table(rt: &Runtime, ctx: &Context) -> Result<()> {
     if player(bridge).await?.pos.eye().distance(table.center()) > REACH - 0.3 {
         motion::travel_near(rt, ctx, table, 3.0).await?;
     }
-    let (state, _) = open_container_at(bridge, Some(ctx), &json!(table)).await?;
+    let (state, _) = open_container_at(bridge, Some(ctx), &json!(table), None).await?;
     if !is_table_menu(&state) {
         bail!(
             "the block at {} did not open a crafting menu",
@@ -268,7 +300,21 @@ async fn clear_grid(bridge: &Bridge) -> Result<()> {
             quick_move(bridge, slot).await?;
         }
     }
+    if grid_has_inputs(&container_state(bridge).await?, slots) {
+        bail!(
+            "The inventory is full. Crafting inputs remain in the grid; make room before closing it."
+        );
+    }
     Ok(())
+}
+
+fn grid_has_inputs(state: &Value, slots: std::ops::RangeInclusive<u64>) -> bool {
+    list(&state["slots"]).iter().any(|item| {
+        item["slot"]
+            .as_u64()
+            .is_some_and(|slot| slots.contains(&slot))
+            && item["count"].as_u64().is_some_and(|count| count > 0)
+    })
 }
 
 async fn craft_step(bridge: &Bridge, ctx: &Context, step: &Step) -> Result<()> {

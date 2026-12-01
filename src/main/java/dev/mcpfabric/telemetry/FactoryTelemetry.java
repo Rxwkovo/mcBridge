@@ -30,7 +30,8 @@ public final class FactoryTelemetry {
 			1, 1, 0, java.util.concurrent.TimeUnit.SECONDS, new java.util.concurrent.ArrayBlockingQueue<>(8), r -> {
 				Thread t = new Thread(r, "mechagent-history-reader"); t.setDaemon(true); return t;
 			});
-	private record HistoryRequest(long created, java.util.concurrent.CompletableFuture<JsonObject> result) {}
+	private record HistoryRequest(long created, java.util.concurrent.CompletableFuture<JsonObject> result,
+			java.util.concurrent.Future<?> task) {}
 	private static final Map<String, HistoryRequest> historyRequests = new HashMap<>();
 	private static final class Monitor {
 		String id, name, area, dimension;
@@ -56,8 +57,12 @@ public final class FactoryTelemetry {
 		meter = new FactoryMeter(server, journal, () -> ++sequence);
 	}
 	public static void stop() {
-		for (HistoryRequest request : historyRequests.values()) request.result.cancel(true);
+		for (HistoryRequest request : historyRequests.values()) {
+			request.result.cancel(true);
+			if (request.task != null) request.task.cancel(true);
+		}
 		historyRequests.clear();
+		HISTORY_WORKER.purge();
 		if (journal != null) { journal.close(); previousJournal = journal; }
 		owner = null; journal = null; MONITORS.clear(); meter = null;
 	}
@@ -69,6 +74,10 @@ public final class FactoryTelemetry {
 	private static boolean validId(String s) { return s != null && s.matches("[A-Za-z0-9_.-]{1,64}"); }
 	private static boolean authorized(String id, String dimension, TelemetryPolicy.Box box) {
 		return owner != null && box.valid(MAX_VOLUME) && WorkAreaPolicy.contains(owner, id, dimension,
+				box.minX(), box.minY(), box.minZ(), box.maxX(), box.maxY(), box.maxZ());
+	}
+	private static boolean authorizedHot(String id, String dimension, TelemetryPolicy.Box box) {
+		return owner != null && box.valid(MAX_VOLUME) && WorkAreaPolicy.containsCached(owner, id, dimension,
 				box.minX(), box.minY(), box.minZ(), box.maxX(), box.maxY(), box.maxZ());
 	}
 	/** Caller must enforce management authorization; this class independently checks trusted bounds. */
@@ -165,17 +174,12 @@ public final class FactoryTelemetry {
 			}
 		}catch(Exception ex){return error("bad_request","Invalid time range or unavailable dimension.");}
 		Path data=journal.dataDirectory();if(data==null)return unavailable();
-		long now=System.nanoTime();historyRequests.entrySet().removeIf(e->now-e.getValue().created>60_000_000_000L);
 		String key="window|"+id+"|"+m.area+"|"+m.dimension+"|"+m.box+"|"+seconds+"|"+fromText+"|"+toText+"|"+basis+"|"+fromTickValue+"|"+toTickValue;
-		HistoryRequest existing=historyRequests.get(key);
-		if(existing!=null){if(!existing.result.isDone())return error("pending","Aggregation running; repeat the same request.");
-			historyRequests.remove(key);try{return existing.result.join().deepCopy();}catch(RuntimeException e){return error("unavailable","Aggregation failed; inspect journal integrity.");}}
-		if(historyRequests.size()>=8)return error("busy","History worker capacity reached.");
 		TelemetryWindow window=new TelemetryWindow(id,m.area,m.dimension,m.box,from,to,fromTick,toTick,ticks,m.interval);
-		java.util.concurrent.CompletableFuture<JsonObject> future=new java.util.concurrent.CompletableFuture<>();
-		try{HISTORY_WORKER.execute(()->{if(future.isCancelled())return;try{future.complete(TelemetryWindow.read(data,window));}catch(Exception e){future.completeExceptionally(e);}});}
-		catch(java.util.concurrent.RejectedExecutionException e){return error("busy","History worker is full.");}
-		historyRequests.put(key,new HistoryRequest(now,future));return error("pending","Aggregation started; repeat the same request.");
+		return pollOrStartHistory(key, () -> TelemetryWindow.read(data, window),
+				"Aggregation started; repeat the same request.",
+				"Aggregation running; repeat the same request.",
+				"Aggregation failed; inspect journal integrity.");
 	}
 	/** Compare two explicit UTC periods, with separate non-atomic scans. */
 	public static JsonObject comparePeriods(String id,String firstFrom,String firstTo,String secondFrom,String secondTo){
@@ -184,16 +188,13 @@ public final class FactoryTelemetry {
 		Instant a,b,c,d;try{a=Instant.parse(firstFrom);b=Instant.parse(firstTo);c=Instant.parse(secondFrom);d=Instant.parse(secondTo);
 			if(!a.isBefore(b)||!c.isBefore(d)||java.time.Duration.between(a,b).compareTo(java.time.Duration.ofHours(24))>0||java.time.Duration.between(c,d).compareTo(java.time.Duration.ofHours(24))>0)return error("bad_request","Each UTC range must be positive and at most 24 hours.");
 		}catch(RuntimeException e){return error("bad_request","Invalid ISO-8601 UTC bounds.");}
-		Path data=journal.dataDirectory();if(data==null)return unavailable();long now=System.nanoTime();historyRequests.entrySet().removeIf(e->now-e.getValue().created>60_000_000_000L);
+		Path data=journal.dataDirectory();if(data==null)return unavailable();
 		String key="compare|"+id+"|"+m.area+"|"+m.dimension+"|"+m.box+"|"+firstFrom+"|"+firstTo+"|"+secondFrom+"|"+secondTo;
-		HistoryRequest existing=historyRequests.get(key);if(existing!=null){if(!existing.result.isDone())return error("pending","Comparison running; repeat the same request.");
-			historyRequests.remove(key);try{return existing.result.join().deepCopy();}catch(RuntimeException e){return error("unavailable","Comparison failed; inspect journal integrity.");}}
-		if(historyRequests.size()>=8)return error("busy","History worker capacity reached.");
 		TelemetryWindow first=new TelemetryWindow(id,m.area,m.dimension,m.box,a,b,0,0,false,m.interval),second=new TelemetryWindow(id,m.area,m.dimension,m.box,c,d,0,0,false,m.interval);
-		java.util.concurrent.CompletableFuture<JsonObject> future=new java.util.concurrent.CompletableFuture<>();
-		try{HISTORY_WORKER.execute(()->{if(future.isCancelled())return;try{future.complete(TelemetryComparison.compare(TelemetryWindow.read(data,first),TelemetryWindow.read(data,second)));}catch(Exception e){future.completeExceptionally(e);}});}
-		catch(java.util.concurrent.RejectedExecutionException e){return error("busy","History worker is full.");}
-		historyRequests.put(key,new HistoryRequest(now,future));return error("pending","Comparison started; repeat the same request.");
+		return pollOrStartHistory(key, () -> TelemetryComparison.compare(TelemetryWindow.read(data, first), TelemetryWindow.read(data, second)),
+				"Comparison started; repeat the same request.",
+				"Comparison running; repeat the same request.",
+				"Comparison failed; inspect journal integrity.");
 	}
 	/** Disk reads run off-thread. Repeating the same request polls its bounded result. */
 	public static JsonObject historyFromDisk(String id, long since, int limit, String fromText, String toText, String type) {
@@ -206,27 +207,67 @@ public final class FactoryTelemetry {
 			if (from != null && to != null && from.isAfter(to)) return error("bad_request", "Invalid time range.");
 		} catch (RuntimeException e) { return error("bad_request", "Time values must be ISO-8601 instants."); }
 		Path data = journal.dataDirectory(); if (data == null) return unavailable();
-		long now = System.nanoTime(); historyRequests.entrySet().removeIf(e -> now - e.getValue().created > 60_000_000_000L);
 		String key = id + "|" + m.area + "|" + m.dimension + "|" + m.box + "|" + since + "|" + limit + "|" + fromText + "|" + toText + "|" + type;
-		HistoryRequest existing = historyRequests.get(key);
-		if (existing != null) {
-			if (!existing.result.isDone()) return error("pending", "History scan is running; repeat the same request.");
-			try { return existing.result.join().deepCopy(); }
-			catch (RuntimeException e) { return error("unavailable", "History scan failed; inspect journal integrity."); }
-		}
-		if (historyRequests.size() >= 8) return error("busy", "History scan capacity reached.");
 		String area = m.area, dimension = m.dimension; TelemetryPolicy.Box bounds = m.box;
+		return pollOrStartHistory(key, () -> TelemetryHistory.read(data, id, area, dimension, bounds, since, limit, from, to, type),
+				"History scan started; repeat the same request.",
+				"History scan is running; repeat the same request.",
+				"History scan failed; inspect journal integrity.");
+	}
+	private static JsonObject pollOrStartHistory(String key, java.util.concurrent.Callable<JsonObject> work,
+			String startedMsg, String pendingMsg, String failedMsg) {
+		return pollOrStartHistory(historyRequests, HISTORY_WORKER, System.nanoTime(), key, work, startedMsg, pendingMsg, failedMsg);
+	}
+	static JsonObject pollOrStartHistory(Map<String, HistoryRequest> requests, java.util.concurrent.ThreadPoolExecutor worker,
+			long now, String key, java.util.concurrent.Callable<JsonObject> work,
+			String startedMsg, String pendingMsg, String failedMsg) {
+		boolean expiredAny = false;
+		var it = requests.entrySet().iterator();
+		while (it.hasNext()) {
+			var entry = it.next();
+			if (now - entry.getValue().created > 60_000_000_000L) {
+				entry.getValue().result.cancel(true);
+				if (entry.getValue().task != null) entry.getValue().task.cancel(true);
+				it.remove();
+				expiredAny = true;
+			}
+		}
+		if (expiredAny) worker.purge();
+		HistoryRequest existing = requests.get(key);
+		if (existing != null) {
+			if (!existing.result.isDone()) return error("pending", pendingMsg);
+			requests.remove(key);
+			if (existing.result.isCancelled()) return error("unavailable", failedMsg);
+			try { return existing.result.join().deepCopy(); }
+			catch (RuntimeException e) { return error("unavailable", failedMsg); }
+		}
+		if (requests.size() >= 8) {
+			requests.values().removeIf(request -> request.result.isCompletedExceptionally());
+			if (requests.size() >= 8) return error("busy", "History worker capacity reached.");
+		}
 		java.util.concurrent.CompletableFuture<JsonObject> future = new java.util.concurrent.CompletableFuture<>();
 		try {
-			HISTORY_WORKER.execute(() -> {
-				if (future.isCancelled()) return;
-				try { future.complete(TelemetryHistory.read(data, id, area, dimension, bounds, since, limit, from, to, type)); }
-				catch (Exception e) { future.completeExceptionally(e); }
+			java.util.concurrent.Future<?> task = worker.submit(() -> {
+				if (future.isCancelled() || Thread.currentThread().isInterrupted()) {
+					future.cancel(true);
+					return;
+				}
+				try {
+					JsonObject result = work.call();
+					if (future.isCancelled()) return;
+					future.complete(result);
+				} catch (Throwable t) {
+					future.completeExceptionally(t);
+					if (t instanceof Error err) throw err;
+				}
 			});
-		} catch (java.util.concurrent.RejectedExecutionException e) { return error("busy", "History worker is full."); }
-		historyRequests.put(key, new HistoryRequest(now, future));
-		return error("pending", "History scan started; repeat the same request.");
+			requests.put(key, new HistoryRequest(now, future, task));
+			return error("pending", startedMsg);
+		} catch (java.util.concurrent.RejectedExecutionException e) {
+			return error("busy", "History worker is full.");
+		}
 	}
+	static Map<String, HistoryRequest> newHistoryRequestMap() { return new HashMap<>(); }
 
 	public static JsonObject createMeter(String area, String dimension, BlockPos hopper, String item) {
 		return isReady() ? meter.createMeter(area, dimension, hopper, item) : unavailable();
@@ -303,7 +344,7 @@ public final class FactoryTelemetry {
 			if (m.paused) continue;
 			try {
 				ServerLevel level = Levels.resolve(server, m.dimension); long tick = level.getGameTime();
-				if (tick < m.nextTick || !authorized(m.area, m.dimension, m.box)) continue;
+				if (tick < m.nextTick || !authorizedHot(m.area, m.dimension, m.box)) continue;
 				BlockPos pos = positionAt(m.box, m.cursor++); budget--;
 				if (!level.hasChunkAt(pos)) gap(m, "unloaded_chunk", tick);
 				else sample(m, level, pos, tick, m.moving && m.cursor == 1);

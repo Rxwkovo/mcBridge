@@ -178,6 +178,17 @@ fn map_keeps_frontier_and_resource_evidence() -> Result<()> {
     assert_eq!(found[0]["chunk"]["cx"], 1);
     assert_eq!(found[0]["matches"], json!({"minecraft:diamond_ore":2}));
     assert_eq!(
+        store
+            .map_find_resources(WORLD, DIM, &["_ore".into()], &here, 5)?
+            .len(),
+        1
+    );
+    assert!(
+        store
+            .map_find_resources(WORLD, DIM, &["%ore".into()], &here, 5)?
+            .is_empty()
+    );
+    assert_eq!(
         store.map_get(WORLD, DIM, -2, -2)?.unwrap()["firstSeen"],
         100
     );

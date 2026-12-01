@@ -3,9 +3,12 @@ package dev.mcpfabric.config;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import dev.mcpfabric.McpFabric;
+import dev.mcpfabric.bridge.OwnerOnlyFiles;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -98,15 +101,28 @@ public final class McpConfig {
 
 	public static McpConfig load() {
 		Path dir = McpFabric.platform().configDir();
-		Path file = dir.resolve("mcpfabric.config.json");
+		return load(dir.resolve("mcpfabric.config.json"));
+	}
+
+	public static McpConfig load(Path file) {
 		McpConfig cfg;
-		if (Files.exists(file)) {
+		boolean allowSave = true;
+		if (Files.exists(file, LinkOption.NOFOLLOW_LINKS) && !Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
+			OwnerOnlyFiles.logError("[mcpfabric] config path {} is not a regular file, using defaults", file);
+			cfg = new McpConfig();
+			allowSave = false;
+		} else if (Files.exists(file, LinkOption.NOFOLLOW_LINKS)) {
 			try {
-				cfg = GSON.fromJson(Files.readString(file), McpConfig.class);
+				if (!OwnerOnlyFiles.restrictExisting(file)) throw new IOException("Cannot confirm private file permissions");
+				try (var input = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS);
+						var reader = new java.io.InputStreamReader(input, StandardCharsets.UTF_8)) {
+					cfg = GSON.fromJson(reader, McpConfig.class);
+				}
 				if (cfg == null) cfg = new McpConfig();
 			} catch (Exception e) {
-				McpFabric.LOGGER.error("[mcpfabric] failed to read config, using defaults", e);
+				OwnerOnlyFiles.logError("[mcpfabric] failed to read config {}, using defaults ({})", file, e.getClass().getSimpleName());
 				cfg = new McpConfig();
+				allowSave = false;
 			}
 		} else {
 			cfg = new McpConfig();
@@ -120,11 +136,14 @@ public final class McpConfig {
 		if (cfg.worldIdKey == null || cfg.worldIdKey.isBlank()) {
 			cfg.worldIdKey = UUID.randomUUID().toString().replace("-", "");
 		}
+		if (cfg.capabilityProbeRules == null) cfg.capabilityProbeRules = new ArrayList<>();
 		if (cfg.supervisedWorlds == null) cfg.supervisedWorlds = new ArrayList<>();
 		if (cfg.supervisedCommands == null) cfg.supervisedCommands = new ArrayList<>();
 		if (cfg.requireApproval == null) cfg.requireApproval = new ArrayList<>();
-		cfg.source = file;
-		cfg.save();
+		if (allowSave) {
+			cfg.source = file;
+			cfg.save();
+		}
 		return cfg;
 	}
 
@@ -133,10 +152,12 @@ public final class McpConfig {
 			if (source == null) {
 				source = McpFabric.platform().configDir().resolve("mcpfabric.config.json");
 			}
-			Files.createDirectories(source.getParent());
-			Files.writeString(source, GSON.toJson(this));
-		} catch (IOException e) {
-			McpFabric.LOGGER.error("[mcpfabric] failed to write config", e);
+			boolean restricted = OwnerOnlyFiles.writeAtomically(source, GSON.toJson(this));
+			if (!restricted) {
+				OwnerOnlyFiles.logWarn("[mcpfabric] could not apply owner-only permissions to {}", source);
+			}
+		} catch (IOException | RuntimeException e) {
+			OwnerOnlyFiles.logError("[mcpfabric] failed to write config {} ({})", source, e.getClass().getSimpleName());
 		}
 	}
 }

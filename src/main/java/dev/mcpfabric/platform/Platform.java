@@ -27,6 +27,9 @@ public interface Platform {
 	/** Immutable loader metadata, available without a running world. */
 	default java.util.Map<String, String> loadedMods() { return java.util.Map.of(); }
 
+	/** Loader version string (e.g. Fabric Loader or NeoForge version), or null if unavailable. */
+	default String loaderVersion() { return loadedMods().get(loader()); }
+
 	/** True only when the version-specific meter adapter supports the loaded mods. */
 	default boolean supportsFactoryMeter() { return false; }
 

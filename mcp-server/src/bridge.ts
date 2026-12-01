@@ -6,7 +6,31 @@
  * It also exposes `GET /health`, `GET /info`, and `GET /events` (SSE).
  */
 
-import type { BridgeTarget } from "./discovery.js";
+import { validateDiscoveryUrl, type BridgeTarget } from "./discovery.js";
+
+export function validateConfiguredUrl(raw: string): string {
+  if (!raw || /[\u0000-\u001f\u007f\s@\\?#]/.test(raw)) {
+    throw new Error("MCPFABRIC_URL must be an HTTP(S) URL without embedded credentials, query, fragment, or ambiguous authority");
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    throw new Error("Invalid MCPFABRIC_URL");
+  }
+  if (
+    (parsed.protocol !== "http:" && parsed.protocol !== "https:") ||
+    !parsed.hostname ||
+    parsed.username !== "" ||
+    parsed.password !== "" ||
+    parsed.search !== "" ||
+    parsed.hash !== "" ||
+    parsed.port === "0"
+  ) {
+    throw new Error("MCPFABRIC_URL must be an HTTP(S) URL without embedded credentials, query, fragment, or ambiguous authority");
+  }
+  return raw.replace(/\/+$/, "");
+}
 
 export interface BridgeErrorBody {
   code: string;
@@ -51,21 +75,29 @@ interface RpcEnvelope<T> {
 }
 
 export class BridgeClient {
+  private readonly baseUrl: string;
+
   /**
    * @param discover where to look for the running game when no token is configured
    *   (`~/.mcpfabric/bridge.json`, see discovery.ts); its address and token are used instead.
    */
   constructor(
-    private readonly baseUrl: string,
+    baseUrl: string,
     private readonly token: string | undefined,
     private readonly timeoutMs: number,
     private readonly discover?: () => BridgeTarget | undefined,
-  ) {}
+  ) {
+    this.baseUrl = validateConfiguredUrl(baseUrl);
+  }
 
   /** Address and token for the next request. */
   target(): BridgeTarget {
     if (this.token || !this.discover) return { url: this.baseUrl, token: this.token };
-    return this.discover() ?? { url: this.baseUrl, token: undefined };
+    const found = this.discover();
+    if (!found || !validateDiscoveryUrl(found.url)) {
+      return { url: this.baseUrl, token: undefined };
+    }
+    return found;
   }
 
   private headers(token: string | undefined): Record<string, string> {
@@ -78,8 +110,14 @@ export class BridgeClient {
     const { url, token } = this.target();
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+    let res: Response;
     try {
-      return await fetch(url + path, { ...init, headers: this.headers(token), signal: controller.signal });
+      res = await fetch(url + path, {
+        ...init,
+        headers: this.headers(token),
+        redirect: "manual",
+        signal: controller.signal,
+      });
     } catch (err) {
       const reason =
         err instanceof Error && err.name === "AbortError"
@@ -93,6 +131,14 @@ export class BridgeClient {
     } finally {
       clearTimeout(timer);
     }
+    if ((res.status >= 300 && res.status < 400) || res.type === "opaqueredirect") {
+      await res.body?.cancel().catch(() => undefined);
+      throw new BridgeError({
+        code: "bad_response",
+        message: `Bridge returned unexpected redirect (HTTP ${res.status}).`,
+      });
+    }
+    return res;
   }
 
   /** Invoke a bridge RPC method. Throws BridgeError / BridgeUnreachableError on failure. */
@@ -155,7 +201,12 @@ export class BridgeClient {
       const { url, token } = this.target();
       let res: Response;
       try {
-        res = await fetch(url + "/events" + query, { method: "GET", headers: this.headers(token), signal: local.signal });
+        res = await fetch(url + "/events" + query, {
+          method: "GET",
+          headers: this.headers(token),
+          redirect: "manual",
+          signal: local.signal,
+        });
       } catch (err) {
         throw new BridgeUnreachableError(`Could not open the event stream at ${url} (${(err as Error)?.message ?? String(err)}).`, err);
       }

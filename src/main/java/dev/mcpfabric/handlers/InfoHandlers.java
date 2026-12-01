@@ -51,7 +51,7 @@ public final class InfoHandlers {
 			out.addProperty("bridgeVersion", platform.modVersion());
 			out.addProperty("minecraftVersion", platform.minecraftVersion());
 			out.addProperty("loader", platform.loader());
-			out.addProperty("loaderVersion", platform.loadedMods().get(platform.loader()));
+			out.addProperty("loaderVersion", platform.loaderVersion());
 			out.addProperty("serverPresent", serverPresent);
 			JsonObject mods = new JsonObject();
 			platform.loadedMods().forEach(mods::addProperty);

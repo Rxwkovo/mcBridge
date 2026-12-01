@@ -1,0 +1,15 @@
+modLoader="javafml"
+loaderVersion="[1,)"
+license="MIT"
+
+[[mods]]
+modId="mechagent_rc2_transfer_fixture"
+version="1.0.0"
+displayName="RC2 Transfer Boundary Fixture"
+
+[[dependencies.mechagent_rc2_transfer_fixture]]
+modId="mcpfabric"
+type="required"
+versionRange="[1.0.0,)"
+ordering="AFTER"
+side="SERVER"
