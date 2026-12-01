@@ -242,13 +242,19 @@ impl Store {
         if terms.is_empty() {
             return Ok(Vec::new());
         }
-        let conditions = vec!["counts LIKE ?"; terms.len()].join(" OR ");
+        let conditions = vec!["counts LIKE ? ESCAPE '!'"; terms.len()].join(" OR ");
         let mut stmt = self.db.prepare(&format!(
             "SELECT * FROM chunks WHERE world = ? AND dim = ? AND ({conditions}) ORDER BY cx, cz"
         ))?;
         let params = [world.to_owned(), dim.to_owned()]
             .into_iter()
-            .chain(terms.iter().map(|term| format!("%{term}%")));
+            .chain(terms.iter().map(|term| {
+                let literal = term
+                    .replace('!', "!!")
+                    .replace('%', "!%")
+                    .replace('_', "!_");
+                format!("%{literal}%")
+            }));
         let rows = stmt.query_map(params_from_iter(params), chunk_row)?;
         let mut out = Vec::new();
         for row in rows {

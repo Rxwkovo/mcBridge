@@ -30,7 +30,15 @@ pub struct Runtime {
     store: Mutex<Option<Store>>,
     world_override: Option<String>,
     world_cache: Mutex<Option<(String, Instant)>>,
-    open_container: Mutex<Option<(Value, String)>>,
+    open_container: Mutex<Option<OpenContainer>>,
+}
+
+#[derive(Clone)]
+struct OpenContainer {
+    world: String,
+    position: Value,
+    block: String,
+    menu: i64,
 }
 
 impl Runtime {
@@ -116,6 +124,27 @@ impl Runtime {
 
     pub fn reset_world(&self) {
         *self.world_cache.lock().unwrap() = None;
+        *self.open_container.lock().unwrap() = None;
+    }
+
+    async fn container_world(&self) -> Result<String> {
+        let current = self.bridge.call("session.info", json!({})).await;
+        let world = current
+            .as_ref()
+            .ok()
+            .and_then(|session| session["worldId"].as_str());
+        let mut open = self.open_container.lock().unwrap();
+        if open
+            .as_ref()
+            .is_some_and(|stored| Some(stored.world.as_str()) != world)
+        {
+            *open = None;
+        }
+        drop(open);
+        current?["worldId"]
+            .as_str()
+            .map(str::to_owned)
+            .context("Bridge did not return a world id")
     }
 
     pub async fn here(&self) -> Result<(Value, Value)> {

@@ -3,7 +3,7 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-use anyhow::{Result, bail};
+use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
@@ -896,26 +896,41 @@ fn record_container(
     })
 }
 
-async fn container(rt: &Runtime, _owner: u64, name: &str, args: &Value) -> Result<String> {
+async fn container(rt: &Runtime, owner: u64, name: &str, args: &Value) -> Result<String> {
+    let _body = rt.jobs.hold(name, owner)?;
+    let previous = rt.open_container.lock().unwrap().clone();
+    let world = rt.container_world().await?;
+    let memory_world = rt.world_override.as_deref().unwrap_or(&world);
+    let scope = json!({"expectedWorldId": world});
     match name {
         "open_container" => {
-            if rt.jobs.running().is_some() {
-                bail!("a job is running; wait for it or job_cancel it first");
-            }
-            let world = rt.world().await?;
+            *rt.open_container.lock().unwrap() = None;
             let (_, here) = rt.here().await?;
             let pos = json!({"dim":here["dim"],"x":number(&args["x"]).floor() as i64,
                 "y":number(&args["y"]).floor() as i64, "z":number(&args["z"]).floor() as i64});
-            let (state, probe) = match actions::open_container_at(&rt.bridge, None, &pos).await {
-                Ok(result) => result,
-                Err(error) if error.downcast_ref::<BridgeError>().is_none() => {
-                    return Ok(error.to_string());
-                }
-                Err(error) => return Err(error),
-            };
+            let (state, probe) =
+                match actions::open_container_at(&rt.bridge, None, &pos, Some(&world)).await {
+                    Ok(result) => result,
+                    Err(error) if error.downcast_ref::<BridgeError>().is_none() => {
+                        return Ok(error.to_string());
+                    }
+                    Err(error) => return Err(error),
+                };
             let id = text(&probe["id"]);
-            *rt.open_container.lock().unwrap() = Some((pos.clone(), id.into()));
-            let memory = record_container(rt, &world, &pos, id, &state)?;
+            let menu = state["containerId"]
+                .as_i64()
+                .context("Bridge did not return a container id")?;
+            anyhow::ensure!(
+                rt.container_world().await? == world,
+                "World changed while opening the container"
+            );
+            *rt.open_container.lock().unwrap() = Some(super::OpenContainer {
+                world: world.clone(),
+                position: pos.clone(),
+                block: id.into(),
+                menu,
+            });
+            let memory = record_container(rt, memory_world, &pos, id, &state)?;
             let kind = nonempty(&state["type"]).map(short_id).unwrap_or("menu");
             let items = items_or_empty(&item_counts(array(&state["slots"])), 60, "empty");
             Ok(format!(
@@ -927,20 +942,37 @@ async fn container(rt: &Runtime, _owner: u64, name: &str, args: &Value) -> Resul
             ))
         }
         "container_transfer" => {
+            anyhow::ensure!(
+                previous.as_ref().is_none_or(|stored| stored.world == world),
+                "World changed. Open the intended container before transferring."
+            );
+            let state = rt.bridge.call("container.state", scope.clone()).await?;
+            let menu = state["containerId"]
+                .as_i64()
+                .context("Bridge did not return a container id")?;
+            anyhow::ensure!(state["open"] == true, "No container is open");
+            anyhow::ensure!(
+                previous.as_ref().is_none_or(|stored| stored.menu == menu),
+                "The open container changed. Open the intended container before transferring."
+            );
             let mut params = args.clone();
+            params["expectedWorldId"] = json!(world);
+            params["expectedContainerId"] = json!(menu);
             if let Some(item) = nonempty(&params["item"]) {
                 params["item"] = json!(full_id(item));
             } else {
                 params.as_object_mut().unwrap().remove("item");
             }
             let transfer = rt.bridge.call("container.transfer", params).await?;
-            let state = rt.bridge.call("container.state", json!({})).await?;
-            let open = rt.open_container.lock().unwrap().clone();
+            let state = rt.bridge.call("container.state", scope).await?;
             let mut note = String::new();
             if state["open"] == true
-                && let Some((at, block_id)) = open
+                && let Some(stored) = previous
+                && state["containerId"].as_i64() == Some(stored.menu)
+                && rt.container_world().await? == world
             {
-                let memory = record_container(rt, &rt.world().await?, &at, &block_id, &state)?;
+                let memory =
+                    record_container(rt, memory_world, &stored.position, &stored.block, &state)?;
                 note = format!(" · memory #{} updated", memory["id"]);
             }
             let verb = if args["direction"] == "take" {
@@ -955,9 +987,83 @@ async fn container(rt: &Runtime, _owner: u64, name: &str, args: &Value) -> Resul
             ))
         }
         _ => {
-            rt.bridge.call("container.close", json!({})).await?;
+            rt.bridge.call("container.close", scope).await?;
             *rt.open_container.lock().unwrap() = None;
             Ok("closed".into())
         }
+    }
+}
+
+#[cfg(test)]
+mod container_tests {
+    use super::*;
+    use axum::{Json, Router, routing::post};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    #[tokio::test]
+    async fn container_calls_share_the_body_lock_and_reject_stale_worlds() {
+        let writes = Arc::new(AtomicUsize::new(0));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let app = Router::new().route(
+            "/rpc",
+            post({
+                let writes = writes.clone();
+                move |Json(request): Json<Value>| {
+                    let writes = writes.clone();
+                    async move {
+                        let result = match request["method"].as_str().unwrap() {
+                            "session.info" => json!({"worldId": "world-b"}),
+                            "container.state" => {
+                                json!({"open": true, "containerId": 3, "slots": []})
+                            }
+                            "container.transfer" => {
+                                assert_eq!(request["params"]["expectedWorldId"], "world-b");
+                                assert_eq!(request["params"]["expectedContainerId"], 3);
+                                writes.fetch_add(1, Ordering::Relaxed);
+                                json!({"moved": {"minecraft:stone": 2}})
+                            }
+                            other => panic!("unexpected request: {other}"),
+                        };
+                        Json(json!({"ok": true, "result": result}))
+                    }
+                }
+            }),
+        );
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let bridge =
+            crate::bridge::Bridge::new(&url, None, None, std::time::Duration::from_secs(3))
+                .unwrap();
+        let runtime = Runtime::new(bridge, false);
+        let params = json!({"direction": "take", "count": 2});
+
+        let held = runtime.jobs.hold("navigation", 1).unwrap();
+        assert!(
+            container(&runtime, 2, "open_container", &params)
+                .await
+                .is_err()
+        );
+        drop(held);
+        *runtime.open_container.lock().unwrap() = Some(super::super::OpenContainer {
+            world: "world-a".into(),
+            position: json!({}),
+            block: "minecraft:chest".into(),
+            menu: 3,
+        });
+        assert!(
+            container(&runtime, 2, "container_transfer", &params)
+                .await
+                .is_err()
+        );
+        assert_eq!(writes.load(Ordering::Relaxed), 0);
+        assert!(runtime.open_container.lock().unwrap().is_none());
+        assert!(
+            container(&runtime, 2, "container_transfer", &params)
+                .await
+                .unwrap()
+                .contains("took")
+        );
+        assert_eq!(writes.load(Ordering::Relaxed), 1);
+        server.abort();
     }
 }

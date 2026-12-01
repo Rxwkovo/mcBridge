@@ -4,6 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import dev.mcpfabric.McpFabric;
+import dev.mcpfabric.handlers.support.PausePolicy;
 
 import java.util.Map;
 import java.util.TreeMap;
@@ -72,9 +73,11 @@ public final class RpcRouter {
 
 	private JsonObject invoke(RpcHandler handler, String method, JsonObject params, RequestPrincipal principal, String credentialId) {
 		try {
-			Guard g = guard;
-			if (g != null) g.check(method, params);
-			JsonElement result = handler.handle(new RpcContext(method, params, principal, credentialId));
+			JsonElement result = PausePolicy.withinRequest(method, () -> {
+				Guard g = guard;
+				if (g != null) g.check(method, params);
+				return handler.handle(new RpcContext(method, params, principal, credentialId));
+			});
 			return Json.envelopeOk(result);
 		} catch (RpcException e) {
 			return Json.envelopeError(e.code(), e.getMessage(), e.data());

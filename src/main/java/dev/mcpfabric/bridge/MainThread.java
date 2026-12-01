@@ -1,5 +1,7 @@
 package dev.mcpfabric.bridge;
 
+import dev.mcpfabric.handlers.support.PausePolicy;
+
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutionException;
@@ -31,9 +33,11 @@ public final class MainThread {
 	public static <T> T call(Executor gameThread, long timeoutMs, ThrowingSupplier<T> task) throws RpcException {
 		CompletableFuture<T> future = new CompletableFuture<>();
 		AtomicInteger state = new AtomicInteger(PENDING);
+		Long ticket = PausePolicy.ticket();
 		gameThread.execute(() -> {
 			if (!state.compareAndSet(PENDING, STARTED)) return;
 			try {
+				PausePolicy.checkTicket(ticket);
 				future.complete(task.get());
 			} catch (Throwable t) {
 				future.completeExceptionally(t);

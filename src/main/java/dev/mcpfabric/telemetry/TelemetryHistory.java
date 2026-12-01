@@ -1,7 +1,6 @@
 package dev.mcpfabric.telemetry;
 
 import com.google.gson.*;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.time.Instant;
 import java.util.*;
@@ -24,15 +23,9 @@ final class TelemetryHistory {
 			if (Files.isSymbolicLink(path) || !Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) throw new IllegalStateException("invalid segment");
 			long length = Files.size(path); totalBytes += length;
 			if (length > TelemetryJournal.MAX_BYTES || totalBytes > 512L * 1024 * 1024) throw new IllegalStateException("history scan budget exceeded");
-			byte[] raw = Files.readAllBytes(path); int lengthToRead = raw.length;
-			if (lengthToRead > 0 && raw[lengthToRead - 1] != '\n') {
-				if (index != files.size() - 1) throw new IllegalStateException("incomplete closed segment");
-				while (lengthToRead > 0 && raw[lengthToRead - 1] != '\n') lengthToRead--;
-				incomplete = true;
-			}
-			for (String line : new String(raw, 0, lengthToRead, StandardCharsets.UTF_8).split("\\n")) {
+			try (var segment = new TelemetrySegment(path, length)) {
+			for (String line; (line = segment.readLine()) != null;) {
 				if (line.isEmpty()) continue;
-				if (line.length() > 8192) throw new IllegalStateException("invalid record");
 				JsonObject record = JsonParser.parseString(line).getAsJsonObject();
 				if (!record.has("monitorId") || !id.equals(record.get("monitorId").getAsString())) continue;
 				String type = record.get("type").getAsString();
@@ -48,6 +41,11 @@ final class TelemetryHistory {
 				if ((from != null && time.isBefore(from)) || (to != null && time.isAfter(to))) continue;
 				if (result.size() >= limit) { more = true; continue; }
 				result.add(record); next = sequence;
+			}
+			if (segment.incomplete()) {
+				if (index != files.size() - 1) throw new IllegalStateException("incomplete closed segment");
+				incomplete = true;
+			}
 			}
 		}
 		JsonObject out = new JsonObject(); out.addProperty("status", "ok"); out.add("entries", result);

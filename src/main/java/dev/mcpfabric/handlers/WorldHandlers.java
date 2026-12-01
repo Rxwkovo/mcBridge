@@ -12,10 +12,12 @@ import dev.mcpfabric.bridge.MainThread;
 import dev.mcpfabric.bridge.RpcContext;
 import dev.mcpfabric.bridge.RpcException;
 import dev.mcpfabric.bridge.RpcRouter;
+import dev.mcpfabric.handlers.support.CommandParameters;
 import dev.mcpfabric.handlers.support.CommandRunner;
 import dev.mcpfabric.handlers.support.Gates;
 import dev.mcpfabric.handlers.support.Levels;
 import dev.mcpfabric.handlers.support.RegionCursor;
+import dev.mcpfabric.handlers.support.VisionLimits;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -45,8 +47,11 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.PriorityQueue;
 import java.util.Set;
 
 /** World read (block/region/find/time/weather/dimensions/raycast) and write (set/fill/time/weather). */
@@ -329,12 +334,16 @@ public final class WorldHandlers {
 			ServerLevel level = Levels.resolve(server, ctx.optString("dimension", null));
 			BlockPos center = blockPos(ctx.getVec3("center"));
 			int cx = center.getX(), cy = center.getY(), cz = center.getZ();
-			int radius = ctx.getInt("radius");
-			int maxResults = ctx.optInt("maxResults", 64);
-			Set<String> wanted = new HashSet<>(ctx.getStringList("blockIds"));
+			int radius = VisionLimits.findBlocksRadius(ctx.getInt("radius"));
+			int maxResults = VisionLimits.findBlocksMaxResults(ctx.optInt("maxResults", 64));
+			List<String> rawBlockIds = ctx.getStringList("blockIds");
+			VisionLimits.filterCount(rawBlockIds.size(), "blockIds");
+			Set<String> wanted = new HashSet<>(rawBlockIds);
 			if (wanted.isEmpty()) throw RpcException.badRequest("blockIds must not be empty.");
 
-			List<JsonObject> found = new ArrayList<>();
+			PriorityQueue<JsonObject> nearest = new PriorityQueue<>(maxResults,
+					Comparator.comparingDouble((JsonObject o) -> o.get("distance").getAsDouble()).reversed());
+			int totalFound = 0;
 			BlockPos.MutableBlockPos m = new BlockPos.MutableBlockPos();
 			long scanned = 0;
 			boolean truncated = false;
@@ -357,25 +366,32 @@ public final class WorldHandlers {
 							BlockState state = level.getBlockState(m);
 							String id = Levels.blockId(state);
 							if (!wanted.contains(id)) continue;
+							totalFound++;
+							double dist = Math.sqrt(dist2);
+							if (nearest.size() >= maxResults && dist >= nearest.peek().get("distance").getAsDouble()) {
+								continue;
+							}
 							JsonObject b = new JsonObject();
 							b.addProperty("x", m.getX());
 							b.addProperty("y", m.getY());
 							b.addProperty("z", m.getZ());
 							b.addProperty("id", id);
-							b.addProperty("distance", Math.sqrt(dist2));
-							found.add(b);
+							b.addProperty("distance", dist);
+							nearest.add(b);
+							if (nearest.size() > maxResults) nearest.poll();
 						}
 					}
 				}
 				searchedRadius = s;
 			}
-			found.sort((a, b) -> Double.compare(a.get("distance").getAsDouble(), b.get("distance").getAsDouble()));
+			List<JsonObject> sorted = new ArrayList<>(nearest);
+			sorted.sort(Comparator.comparingDouble(o -> o.get("distance").getAsDouble()));
 			JsonArray matches = new JsonArray();
-			for (int i = 0; i < Math.min(maxResults, found.size()); i++) matches.add(found.get(i));
+			for (JsonObject b : sorted) matches.add(b);
 
 			JsonObject o = new JsonObject();
 			o.addProperty("dimension", Levels.dimensionId(level));
-			o.addProperty("totalFound", found.size());
+			o.addProperty("totalFound", totalFound);
 			o.addProperty("returned", matches.size());
 			o.addProperty("truncated", truncated);
 			// Every position within this distance of the center was searched (the whole radius unless truncated).
@@ -428,9 +444,12 @@ public final class WorldHandlers {
 			int x = (int) Math.floor(ctx2.getDouble("x"));
 			int y = (int) Math.floor(ctx2.getDouble("y"));
 			int z = (int) Math.floor(ctx2.getDouble("z"));
-			String block = ctx2.getString("blockId");
-			Gates.dataTags(block);
-			return CommandRunner.run(server, level, "setblock " + x + " " + y + " " + z + " " + block).toJson();
+			CommandParameters.BlockSpec spec = CommandParameters.blockSpec(ctx2.getString("blockId"), "blockId");
+			Gates.dataTags(spec.nbtSuffix());
+			if (!Levels.isRegisteredBlock(spec.baseId())) {
+				throw RpcException.badRequest("Unknown blockId: " + spec.baseId());
+			}
+			return CommandRunner.run(server, level, "setblock " + x + " " + y + " " + z + " " + spec.commandToken()).toJson();
 		}));
 
 		router.register("world.fill", ctx -> writeCommand(ctx, ctx2 -> {
@@ -438,28 +457,38 @@ public final class WorldHandlers {
 			ServerLevel level = Levels.resolve(server, ctx2.optString("dimension", null));
 			BlockPos from = blockPos(ctx2.getVec3("from"));
 			BlockPos to = blockPos(ctx2.getVec3("to"));
-			String block = ctx2.getString("blockId");
-			Gates.dataTags(block);
+			long dx = (long) Math.max(from.getX(), to.getX()) - Math.min(from.getX(), to.getX()) + 1;
+			long dy = (long) Math.max(from.getY(), to.getY()) - Math.min(from.getY(), to.getY()) + 1;
+			long dz = (long) Math.max(from.getZ(), to.getZ()) - Math.min(from.getZ(), to.getZ()) + 1;
+			try { RegionCursor.volume(dx, dy, dz, VisionLimits.MAX_FILL_VOLUME); }
+			catch (IllegalArgumentException e) { throw RpcException.badRequest("Fill region exceeds maximum volume (" + VisionLimits.MAX_FILL_VOLUME + ")."); }
+			CommandParameters.BlockSpec spec = CommandParameters.blockSpec(ctx2.getString("blockId"), "blockId");
+			Gates.dataTags(spec.nbtSuffix());
+			if (!Levels.isRegisteredBlock(spec.baseId())) {
+				throw RpcException.badRequest("Unknown blockId: " + spec.baseId());
+			}
 			String cmd = String.format("fill %d %d %d %d %d %d %s",
-					from.getX(), from.getY(), from.getZ(), to.getX(), to.getY(), to.getZ(), block);
+					from.getX(), from.getY(), from.getZ(), to.getX(), to.getY(), to.getZ(), spec.commandToken());
 			return CommandRunner.run(server, level, cmd).toJson();
 		}));
 
 		router.register("world.setTime", ctx -> writeCommand(ctx, ctx2 -> {
 			MinecraftServer server = ServerHolder.get();
-			return CommandRunner.run(server, "time set " + ctx2.getInt("time")).toJson();
+			int time = CommandParameters.requireRange(ctx2.getInt("time"), 0, CommandParameters.MAX_TIME_TICKS, "time");
+			return CommandRunner.run(server, "time set " + time).toJson();
 		}));
 
 		router.register("world.setWeather", ctx -> writeCommand(ctx, ctx2 -> {
 			MinecraftServer server = ServerHolder.get();
-			String weather = ctx2.getString("weather");
-			if (!weather.equals("clear") && !weather.equals("rain") && !weather.equals("thunder")) {
-				throw RpcException.badRequest("weather must be clear|rain|thunder.");
-			}
+			CommandParameters.Weather weather = CommandParameters.Weather.parse(ctx2.getString("weather"));
 			// The vanilla /weather command parses the duration via TimeArgument, where a bare number is
 			// TICKS. Append "s" so durationSeconds is interpreted as seconds, matching the tool schema.
-			String cmd = "weather " + weather + (ctx2.has("durationSeconds") ? " " + ctx2.getInt("durationSeconds") + "s" : "");
-			return CommandRunner.run(server, cmd).toJson();
+			String suffix = "";
+			if (ctx2.has("durationSeconds")) {
+				int secs = CommandParameters.requireRange(ctx2.getInt("durationSeconds"), 1, CommandParameters.MAX_WEATHER_DURATION_SECONDS, "durationSeconds");
+				suffix = " " + secs + "s";
+			}
+			return CommandRunner.run(server, "weather " + weather.id() + suffix).toJson();
 		}));
 	}
 
@@ -484,7 +513,7 @@ public final class WorldHandlers {
 		if (dir.lengthSqr() < 1.0e-6) throw RpcException.badRequest("Direction has zero length.");
 		dir = dir.normalize();
 
-		double maxDistance = ctx.optDouble("maxDistance", 32.0);
+		double maxDistance = VisionLimits.raycastMaxDistance(ctx.optDouble("maxDistance", 32.0));
 		boolean includeFluids = ctx.optBool("includeFluids", false);
 		boolean includeEntities = ctx.optBool("includeEntities", true);
 
@@ -619,11 +648,12 @@ public final class WorldHandlers {
 	}
 
 	private static JsonElement writeCommand(RpcContext ctx, CtxWork work) throws RpcException {
-		if (!McpFabric.config().enableWorldWrite) {
-			throw RpcException.unavailable("World writes are disabled in mcpfabric.config.json (enableWorldWrite=false).");
-		}
+		Gates.worldWrite();
 		MinecraftServer server = ServerHolder.get();
 		if (server == null) throw RpcException.noServer();
-		return MainThread.call(server, McpFabric.config().callTimeoutMs, () -> work.run(ctx));
+		return MainThread.call(server, McpFabric.config().callTimeoutMs, () -> {
+			Gates.worldWrite();
+			return work.run(ctx);
+		});
 	}
 }

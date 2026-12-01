@@ -24,7 +24,7 @@ import java.util.function.Consumer;
  */
 public final class Approvals {
 	public static final int TIMEOUT_SECONDS = 60;
-	private static final int MAX_PENDING = 5;
+	static final int MAX_PENDING = 5;
 	private static final int MAX_SUMMARY = 160;
 
 	public static final Set<String> GROUPS = Set.of("command", "world_write", "players_admin");
@@ -61,26 +61,26 @@ public final class Approvals {
 	}
 
 	/** Blocks until the player answers when the call's group needs approval; throws when it is refused. */
-	public static void require(String method, JsonObject params) throws RpcException {
+	static void require(String method, JsonObject params, List<String> requireApproval, int timeoutSeconds) throws RpcException {
 		String group = groupOf(method, params);
-		if (group == null || !McpFabric.config().requireApproval.contains(group)) return;
+		if (group == null || requireApproval == null || !requireApproval.contains(group)) return;
 		Consumer<Pending> show = prompt;
 		if (show == null) {
 			throw RpcException.unavailable("'" + group + "' needs the player's approval (requireApproval), and only a game client can give it.");
 		}
-		if (PENDING.size() >= MAX_PENDING) {
-			throw RpcException.unavailable("Too many requests are waiting for the player's approval; wait for an answer first.");
+		Pending p;
+		synchronized (PENDING) {
+			if (PENDING.size() >= MAX_PENDING) {
+				throw RpcException.unavailable("Too many requests are waiting for the player's approval; wait for an answer first.");
+			}
+			p = new Pending(NEXT.getAndIncrement(), method, summary(method, params), new CompletableFuture<>());
+			PENDING.put(p.id(), p);
 		}
-		Pending p = new Pending(NEXT.getAndIncrement(), method, summary(method, params), new CompletableFuture<>());
-		PENDING.put(p.id(), p);
-		JsonObject ev = new JsonObject();
-		ev.addProperty("id", p.id());
-		ev.addProperty("method", method);
-		McpFabric.events().emit("approval_requested", ev);
+		emitEvent("approval_requested", ev(p.id(), method, null));
 		boolean approved;
 		try {
 			show.accept(p);
-			approved = p.answer().get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+			approved = p.answer().get(timeoutSeconds, TimeUnit.SECONDS);
 		} catch (TimeoutException e) {
 			approved = false;
 		} catch (InterruptedException e) {
@@ -89,12 +89,11 @@ public final class Approvals {
 		} catch (ExecutionException | RuntimeException e) {
 			approved = false;
 		} finally {
-			PENDING.remove(p.id());
+			synchronized (PENDING) {
+				PENDING.remove(p.id());
+			}
 		}
-		JsonObject done = new JsonObject();
-		done.addProperty("id", p.id());
-		done.addProperty("approved", approved);
-		McpFabric.events().emit("approval_answered", done);
+		emitEvent("approval_answered", ev(p.id(), null, approved));
 		if (!approved) {
 			throw RpcException.unavailable("The player did not approve this (" + p.summary() + "). Do not retry it unasked; tell them what you need instead.");
 		}
@@ -117,6 +116,23 @@ public final class Approvals {
 		List<Pending> list = new ArrayList<>(PENDING.values());
 		list.sort((a, b) -> Integer.compare(a.id(), b.id()));
 		return list;
+	}
+
+	private static JsonObject ev(int id, String method, Boolean approved) {
+		JsonObject o = new JsonObject();
+		o.addProperty("id", id);
+		if (method != null) o.addProperty("method", method);
+		if (approved != null) o.addProperty("approved", approved);
+		return o;
+	}
+
+	private static void emitEvent(String type, JsonObject payload) {
+		try {
+			var events = McpFabric.events();
+			if (events != null) events.emit(type, payload);
+		} catch (NoClassDefFoundError ignored) {
+			// Standalone unit tests without Minecraft/SLF4J on classpath.
+		}
 	}
 
 	private static Pending oldest() {

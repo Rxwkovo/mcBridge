@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 
 use serde::Deserialize;
 
@@ -284,26 +284,19 @@ impl<'a> Planner<'a> {
         best
     }
 
-    fn select_ingredient<'b>(
+    fn select_missing_ingredient<'b>(
         &mut self,
         alternatives: &'b [String],
         depth: usize,
         path: &mut HashSet<String>,
     ) -> &'b str {
         let mut best = alternatives.first().map_or("", String::as_str);
+        let mut best_cost = f64::INFINITY;
         for item in alternatives {
-            if count(&self.stock, item) > count(&self.stock, best) {
+            let cost = self.cost(item, depth + 1, path).0;
+            if cost < best_cost {
                 best = item;
-            }
-        }
-        if count(&self.stock, best) == 0 {
-            let mut best_cost = f64::INFINITY;
-            for item in alternatives {
-                let cost = self.cost(item, depth + 1, path).0;
-                if cost < best_cost {
-                    best = item;
-                    best_cost = cost;
-                }
+                best_cost = cost;
             }
         }
         best
@@ -332,15 +325,32 @@ impl<'a> Planner<'a> {
         if let Some(recipe) = self.select_recipe(id, depth, path) {
             let times = missing.div_ceil(recipe.result.count);
             let mut inputs = Vec::new();
-            for alternatives in &recipe.ingredients {
-                add_count(
-                    &mut inputs,
-                    self.select_ingredient(alternatives, depth, path),
-                    times,
-                );
+            let slots = recipe
+                .ingredients
+                .iter()
+                .filter(|slot| !slot.is_empty())
+                .collect::<Vec<_>>();
+            let mut deficits = Vec::new();
+            let allocations = reserve_slots(&slots, &self.stock, times);
+            for (alternatives, amounts) in slots.into_iter().zip(allocations) {
+                let mut need = times;
+                for ((item, _), taken) in self.stock.iter().zip(amounts) {
+                    if taken > 0 {
+                        add_count(&mut inputs, item, taken);
+                        need -= taken;
+                    }
+                }
+                if need > 0 {
+                    deficits.push((alternatives, need));
+                }
             }
             for (item, need) in &inputs {
                 self.obtain(item, *need, depth + 1, path);
+            }
+            for (alternatives, need) in deficits {
+                let item = self.select_missing_ingredient(alternatives, depth, path);
+                self.obtain(item, need, depth + 1, path);
+                add_count(&mut inputs, item, need);
             }
             let produced = times.saturating_mul(recipe.result.count);
             self.plan.steps.push(Step {
@@ -358,6 +368,79 @@ impl<'a> Planner<'a> {
         }
         path.remove(id);
     }
+}
+
+// Match slots against item quantities. An alternating path can move an earlier allocation
+// to another tag member when a later slot needs the original item.
+fn reserve_slots(slots: &[&Vec<String>], stock: &Counts, times: u64) -> Vec<Vec<u64>> {
+    let slot_count = slots.len();
+    let candidates = slots
+        .iter()
+        .map(|alternatives| {
+            stock
+                .iter()
+                .enumerate()
+                .filter_map(|(index, (item, _))| alternatives.contains(item).then_some(index))
+                .collect::<Vec<_>>()
+        })
+        .collect::<Vec<_>>();
+    let mut available = stock.iter().map(|(_, count)| *count).collect::<Vec<_>>();
+    let mut assigned = vec![vec![0; stock.len()]; slot_count];
+    for start in 0..slot_count {
+        let mut need = times;
+        while need > 0 {
+            let mut parent = vec![None; slot_count + stock.len()];
+            parent[start] = Some(start);
+            let mut queue = VecDeque::from([start]);
+            let mut free = None;
+            while let Some(node) = queue.pop_front() {
+                if node < slot_count {
+                    for &item in &candidates[node] {
+                        let next = slot_count + item;
+                        if parent[next].is_none() {
+                            parent[next] = Some(node);
+                            queue.push_back(next);
+                        }
+                    }
+                } else {
+                    let item = node - slot_count;
+                    if available[item] > 0 {
+                        free = Some(node);
+                        break;
+                    }
+                    for (slot, amounts) in assigned.iter().enumerate() {
+                        if amounts[item] > 0 && parent[slot].is_none() {
+                            parent[slot] = Some(node);
+                            queue.push_back(slot);
+                        }
+                    }
+                }
+            }
+            let Some(end) = free else { break };
+            let mut amount = need.min(available[end - slot_count]);
+            let mut node = end;
+            while node != start {
+                let previous = parent[node].unwrap();
+                if node < slot_count {
+                    amount = amount.min(assigned[node][previous - slot_count]);
+                }
+                node = previous;
+            }
+            available[end - slot_count] -= amount;
+            need -= amount;
+            let mut node = end;
+            while node != start {
+                let previous = parent[node].unwrap();
+                if node < slot_count {
+                    assigned[node][previous - slot_count] -= amount;
+                } else {
+                    assigned[previous][node - slot_count] += amount;
+                }
+                node = previous;
+            }
+        }
+    }
+    assigned
 }
 
 pub(super) fn plan(
@@ -389,6 +472,61 @@ pub(super) fn plan(
         })
         .collect();
     planner.plan
+}
+
+#[cfg(test)]
+mod allocation_tests {
+    use super::*;
+
+    fn fixture(slots: Value, stock: &[(&str, u64)]) -> Plan {
+        let recipe: Recipe = serde_json::from_value(json!({
+            "ref": "fixture", "known": true, "type": "crafting",
+            "result": {"id": "fixture:output", "count": 1},
+            "ingredients": slots
+        }))
+        .unwrap();
+        let recipes = RecipeCache::from([("fixture:output".into(), vec![recipe])]);
+        let inventory = stock
+            .iter()
+            .map(|(id, count)| ((*id).into(), *count))
+            .collect();
+        plan("fixture:output", 2, &inventory, &recipes, true)
+    }
+
+    #[test]
+    fn mixed_tag_members_supply_multiple_slots_and_batches() {
+        let plan = fixture(
+            json!([["oak", "birch"], ["oak", "birch"]]),
+            &[("oak", 1), ("birch", 3)],
+        );
+        assert!(plan.gather.is_empty());
+        assert_eq!(count(&plan.uses, "oak"), 1);
+        assert_eq!(count(&plan.uses, "birch"), 3);
+    }
+
+    #[test]
+    fn restricted_slot_is_reserved_first_and_shortage_is_counted() {
+        let slots = json!([["oak", "birch"], ["oak"]]);
+        let plan = fixture(slots.clone(), &[("oak", 2), ("birch", 2)]);
+        assert!(plan.gather.is_empty());
+        let plan = fixture(slots, &[("oak", 2), ("birch", 1)]);
+        assert_eq!(plan.gather.iter().map(|(_, count)| count).sum::<u64>(), 1);
+    }
+
+    #[test]
+    fn reallocates_a_previous_tag_slot_when_tags_overlap() {
+        let slots = json!([
+            ["oak", "birch"],
+            ["oak", "spruce"],
+            ["oak", "spruce"],
+            ["birch", "ash"]
+        ]);
+        let plan = fixture(
+            slots,
+            &[("oak", 2), ("birch", 2), ("spruce", 2), ("ash", 2)],
+        );
+        assert!(plan.gather.is_empty());
+    }
 }
 
 async fn recipes(bridge: &Bridge, ids: &[String]) -> Result<Vec<Recipe>> {

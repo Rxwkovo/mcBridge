@@ -1,7 +1,6 @@
 package dev.mcpfabric.telemetry;
 
 import com.google.gson.*;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.time.Instant;
 import java.util.*;
@@ -119,8 +118,15 @@ final class TelemetryWindow {
 		if(files.size()>4096)throw new IllegalStateException("too many segments");long total=0;
 		for(int i=0;i<files.size();i++){Path path=files.get(i);if(Files.isSymbolicLink(path)||!Files.isRegularFile(path,LinkOption.NOFOLLOW_LINKS))throw new IllegalStateException("invalid segment");
 			long size=Files.size(path);total+=size;if(size>TelemetryJournal.MAX_BYTES||total>512L*1024*1024)throw new IllegalStateException("scan budget");
-			byte[] raw=Files.readAllBytes(path);int end=raw.length;if(end>0&&raw[end-1]!='\n'){if(i!=files.size()-1)throw new IllegalStateException("incomplete segment");while(end>0&&raw[end-1]!='\n')end--;window.incompleteTail=true;}
-			for(String line:new String(raw,0,end,StandardCharsets.UTF_8).split("\\n")){if(line.isEmpty())continue;if(line.length()>8192)throw new IllegalStateException("invalid record");window.accept(JsonParser.parseString(line).getAsJsonObject());}
+			try (var segment = new TelemetrySegment(path, size)) {
+				for (String line; (line = segment.readLine()) != null;) {
+					if (!line.isEmpty()) window.accept(JsonParser.parseString(line).getAsJsonObject());
+				}
+				if (segment.incomplete()) {
+					if (i != files.size() - 1) throw new IllegalStateException("incomplete segment");
+					window.incompleteTail = true;
+				}
+			}
 		}JsonObject result=window.finish();result.addProperty("consistency","non_atomic_disk_scan");result.addProperty("scanCompletedUtc",Instant.now().toString());return result;
 	}
 }

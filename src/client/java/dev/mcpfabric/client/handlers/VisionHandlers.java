@@ -8,6 +8,7 @@ import dev.mcpfabric.McpFabric;
 import dev.mcpfabric.bridge.RpcException;
 import dev.mcpfabric.bridge.RpcRouter;
 import dev.mcpfabric.handlers.support.Gates;
+import dev.mcpfabric.handlers.support.VisionLimits;
 import dev.mcpfabric.client.ClientMc;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
@@ -95,9 +96,9 @@ public final class VisionHandlers {
 			LocalPlayer p = ClientMc.player();
 			ClientLevel level = ClientMc.level();
 			Minecraft mc = ClientMc.mc();
-			double maxDistance = ctx.optDouble("maxDistance", 48.0);
-			int cols = ctx.optInt("rayColumns", 9);
-			int rows = ctx.optInt("rayRows", 5);
+			double maxDistance = VisionLimits.sceneMaxDistance(ctx.optDouble("maxDistance", 48.0));
+			int cols = VisionLimits.sceneRayColumns(ctx.optInt("rayColumns", 9));
+			int rows = VisionLimits.sceneRayRows(ctx.optInt("rayRows", 5));
 
 			JsonObject o = new JsonObject();
 			Vec3 eye = p.getEyePosition();
@@ -223,9 +224,13 @@ public final class VisionHandlers {
 	/** Encode a captured frame as a PNG base64 payload. */
 	private static JsonObject imageToJson(NativeImage image) throws IOException {
 		Path tmp = Files.createTempFile("mcpfabric_shot", ".png");
-		image.writeToFile(tmp);
-		byte[] bytes = Files.readAllBytes(tmp);
-		Files.deleteIfExists(tmp);
+		byte[] bytes;
+		try {
+			image.writeToFile(tmp);
+			bytes = Files.readAllBytes(tmp);
+		} finally {
+			Files.deleteIfExists(tmp);
+		}
 		JsonObject o = new JsonObject();
 		o.addProperty("format", "png");
 		o.addProperty("width", image.getWidth());

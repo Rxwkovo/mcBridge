@@ -1,3 +1,4 @@
+import { validateConfiguredUrl } from "./bridge.js";
 import { parseToolsets } from "./toolsets.js";
 
 /**
@@ -53,8 +54,8 @@ const on = (value: string | undefined): boolean => /^(1|true|on|yes)$/i.test(val
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
   const rawUrl = env.MCPFABRIC_URL ?? "http://127.0.0.1:25599";
-  // Normalise: strip a trailing slash so we can append paths cleanly.
-  const bridgeUrl = rawUrl.replace(/\/+$/, "");
+  // Normalise and validate: reject embedded credentials, query/fragment, or ambiguous authority.
+  const bridgeUrl = validateConfiguredUrl(rawUrl);
 
   const transport = (env.MCPFABRIC_TRANSPORT ?? "stdio").toLowerCase();
   if (transport !== "stdio" && transport !== "http") {

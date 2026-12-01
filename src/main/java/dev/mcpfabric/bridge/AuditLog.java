@@ -37,6 +37,9 @@ public final class AuditLog {
 			"interact.breakBlock", "interact.placeBlock", "interact.attackEntity", "interact.useEntity", "interact.useItem", "interact.dropItem",
 			"inventory.dropSlot", "container.click", "container.transfer", "craft.place",
 			"session.join", "ui.click", "ui.setText",
+			"construction.commit", "construction.undo",
+			"telemetry.create", "telemetry.update", "telemetry.pause", "telemetry.createMeter", "telemetry.stopMeter",
+			"supervised.input",
 			"supervised.setBlock", "supervised.command", "supervised.enterWorld", "supervised.leaveWorld");
 	/** Params that only identify the caller's session; they say nothing about the action. */
 	private static final Set<String> SKIPPED = Set.of("session", "seq");

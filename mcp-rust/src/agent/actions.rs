@@ -284,6 +284,7 @@ pub(in crate::agent) async fn open_container_at(
     bridge: &Bridge,
     ctx: Option<&Context>,
     pos: &Value,
+    world: Option<&str>,
 ) -> Result<(Value, Value)> {
     let pos: Pos = serde_json::from_value(pos.clone())?;
     let mut result = bridge
@@ -309,20 +310,25 @@ pub(in crate::agent) async fn open_container_at(
             fmt_distance(player.pos.distance(pos))
         );
     }
-    let current = bridge.call("container.state", json!({})).await?;
+    let scope = world.map_or_else(|| json!({}), |id| json!({"expectedWorldId": id}));
+    let current = bridge.call("container.state", scope.clone()).await?;
     if let Some(ctx) = ctx {
         ctx.checkpoint()?;
     }
     if current["open"].as_bool() == Some(true) {
-        bridge.call("container.close", json!({})).await?;
+        bridge.call("container.close", scope.clone()).await?;
     }
     bridge.call("control.lookAt", json!(pos.center())).await?;
     if let Some(ctx) = ctx {
         ctx.checkpoint()?;
     }
-    bridge.call("container.open", json!(pos)).await?;
+    let mut params = json!(pos);
+    if let Some(id) = world {
+        params["expectedWorldId"] = json!(id);
+    }
+    bridge.call("container.open", params).await?;
     let state = wait_for(ctx, 3_000, 200, || async {
-        let state = bridge.call("container.state", json!({})).await?;
+        let state = bridge.call("container.state", scope.clone()).await?;
         Ok((state["open"].as_bool() == Some(true)).then_some(state))
     })
     .await?

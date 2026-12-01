@@ -47,7 +47,7 @@ public final class SupervisedHandlers {
 		});
 
 		router.register("supervised.status", ctx -> {
-			Gates.supervised();
+			Gates.supervisedRead();
 			return status(sv);
 		});
 
