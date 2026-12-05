@@ -14,6 +14,16 @@ const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const packageScript = join(repoRoot, "scripts", "package-release.mjs");
 const version = "1.1.0-rc.2";
 
+// Synthetic workspaces have their own Git identity. Supply GitHub metadata only
+// in the cases that deliberately model CI provenance.
+const fixtureEnv = Object.fromEntries(
+  Object.entries(process.env).filter(([key]) => !/^GITHUB_/i.test(key))
+);
+
+function runPackager(args, options) {
+  return execFileSync(process.execPath, [packageScript, ...args], { env: fixtureEnv, ...options });
+}
+
 function makeMinimalClassBytes(javaVersion) {
   const buf = Buffer.alloc(16);
   buf.writeUInt32BE(0xcafebabe, 0);
@@ -177,15 +187,18 @@ test("matrix-nodes hard-fails on undeclared directory, missing properties, or MC
 test("package-release --rc packages valid workspace and passes --verify, while enforcing hard failures", () => {
   const ws = createSyntheticWorkspace();
   try {
-    execFileSync("node", [packageScript, "--rc"], { cwd: ws, encoding: "utf8" });
-    execFileSync("node", [packageScript, "--rc", "--verify", "release-assets-rc"], { cwd: ws, encoding: "utf8" });
+    runPackager(["--rc"], { cwd: ws, encoding: "utf8" });
+    const info = JSON.parse(readFileSync(join(ws, "release-assets-rc/RC-BUILD-INFO.json"), "utf8"));
+    assert.equal(info.ciProvenance, null);
+    assert.equal(info.officialCandidate, false);
+    runPackager(["--rc", "--verify", "release-assets-rc"], { cwd: ws, encoding: "utf8" });
 
     assert.throws(
-      () => execFileSync("node", [packageScript, "--rc", "--out", "release-assets"], { cwd: ws, stdio: "pipe" }),
+      () => runPackager(["--rc", "--out", "release-assets"], { cwd: ws, stdio: "pipe" }),
       /stable release-assets/
     );
     assert.throws(
-      () => execFileSync("node", [packageScript, "--rc", "--verify", "release-assets-rc", "--require-clean"], { cwd: ws, stdio: "pipe" }),
+      () => runPackager(["--rc", "--verify", "release-assets-rc", "--require-clean"], { cwd: ws, stdio: "pipe" }),
       /no \.git checkout/
     );
 
@@ -195,7 +208,7 @@ test("package-release --rc packages valid workspace and passes --verify, while e
       join(ws, `release-assets-rc/mechagent-bridge-fabric-${version}+mc1.21.1-dup.jar`)
     );
     assert.throws(
-      () => execFileSync("node", [packageScript, "--rc", "--verify", "release-assets-rc"], { cwd: ws, stdio: "pipe" }),
+      () => runPackager(["--rc", "--verify", "release-assets-rc"], { cwd: ws, stdio: "pipe" }),
       /RC directory file mismatch/
     );
   } finally {
@@ -208,7 +221,7 @@ test("package-release --rc hard-fails on missing target JAR and mixed-version JA
   try {
     rmSync(join(wsMissing, `versions/1.21.1-neoforge/build/libs/mechagent-bridge-neoforge-${version}.jar`));
     assert.throws(
-      () => execFileSync("node", [packageScript, "--rc"], { cwd: wsMissing, stdio: "pipe" }),
+      () => runPackager(["--rc"], { cwd: wsMissing, stdio: "pipe" }),
       /No JARs found|Missing built mod JAR/
     );
   } finally {
@@ -222,7 +235,7 @@ test("package-release --rc hard-fails on missing target JAR and mixed-version JA
       join(wsMixed, "versions/1.21.1/build/libs/mechagent-bridge-fabric-1.1.0-rc.1+1.21.1.jar")
     );
     assert.throws(
-      () => execFileSync("node", [packageScript, "--rc"], { cwd: wsMixed, stdio: "pipe" }),
+      () => runPackager(["--rc"], { cwd: wsMixed, stdio: "pipe" }),
       /Mixed-version or unexpected JAR/
     );
   } finally {
@@ -350,13 +363,13 @@ test("verifyNodeJar hard-fails on source/dev JARs, loader swap, MC mismatch, and
 test("public RC bundle excludes TS compatibility ZIP and rejects leaked TS ZIP during --verify", () => {
   const ws = createSyntheticWorkspace();
   try {
-    execFileSync("node", [packageScript, "--rc", "--internal-ts-out", "internal-ts-assets"], {
+    runPackager(["--rc", "--internal-ts-out", "internal-ts-assets"], {
       cwd: ws,
       encoding: "utf8",
     });
     assert.ok(!existsSync(join(ws, `release-assets-rc/mechagent-bridge-mcp-server-${version}.zip`)));
     assert.ok(existsSync(join(ws, `internal-ts-assets/mechagent-bridge-mcp-server-${version}.zip`)));
-    execFileSync("node", [packageScript, "--rc", "--verify", "release-assets-rc"], { cwd: ws, encoding: "utf8" });
+    runPackager(["--rc", "--verify", "release-assets-rc"], { cwd: ws, encoding: "utf8" });
 
     // Leaking TS ZIP into public RC directory must fail --verify
     cpSync(
@@ -364,7 +377,7 @@ test("public RC bundle excludes TS compatibility ZIP and rejects leaked TS ZIP d
       join(ws, `release-assets-rc/mechagent-bridge-mcp-server-${version}.zip`)
     );
     assert.throws(
-      () => execFileSync("node", [packageScript, "--rc", "--verify", "release-assets-rc"], { cwd: ws, stdio: "pipe" }),
+      () => runPackager(["--rc", "--verify", "release-assets-rc"], { cwd: ws, stdio: "pipe" }),
       /RC directory file mismatch/
     );
   } finally {
@@ -381,7 +394,7 @@ test("publish gate enforces reviewed runtime evidence bound to exact JAR SHA-256
     execFileSync("git", ["init"], { cwd: ws, stdio: "pipe" });
     execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: ws, stdio: "pipe" });
     execFileSync("git", ["config", "user.name", "Test User"], { cwd: ws, stdio: "pipe" });
-    writeFileSync(join(ws, ".gitignore"), "release-assets-rc/\nci-run.json\nversions/*/build/\n");
+    writeFileSync(join(ws, ".gitignore"), "release-assets-rc/\nrejected-ci-assets/\nci-run.json\nversions/*/build/\n");
     execFileSync("git", ["add", "-A"], { cwd: ws, stdio: "pipe" });
     execFileSync("git", ["commit", "-m", "chore: baseline"], { cwd: ws, stdio: "pipe" });
     const artifactCommit = execFileSync("git", ["rev-parse", "HEAD"], { cwd: ws, encoding: "utf8" }).trim();
@@ -429,21 +442,23 @@ test("publish gate enforces reviewed runtime evidence bound to exact JAR SHA-256
 
     // Run CI-style clean RC packaging with trusted GitHub Actions provenance env
     const runId = "987654321";
-    execFileSync("node", [packageScript, "--rc", "--rust-dir", rustDir, "--require-clean"], {
-      cwd: ws,
-      encoding: "utf8",
-      env: {
-        ...process.env,
-        GITHUB_ACTIONS: "true",
-        GITHUB_REPOSITORY: "Rxwkovo/mcBridge",
-        GITHUB_WORKFLOW_REF: "Rxwkovo/mcBridge/.github/workflows/build.yml@refs/heads/integration/mcbridge-1.1",
-        GITHUB_RUN_ID: runId,
-        GITHUB_RUN_ATTEMPT: "1",
-        GITHUB_SHA: artifactCommit,
-        GITHUB_REF: "refs/heads/integration/mcbridge-1.1",
-        GITHUB_EVENT_NAME: "push",
-      },
-    });
+    const ciEnv = {
+      ...fixtureEnv,
+      GITHUB_ACTIONS: "true",
+      GITHUB_REPOSITORY: "Rxwkovo/mcBridge",
+      GITHUB_WORKFLOW_REF: "Rxwkovo/mcBridge/.github/workflows/build.yml@refs/heads/integration/mcbridge-1.1",
+      GITHUB_RUN_ID: runId,
+      GITHUB_RUN_ATTEMPT: "1",
+      GITHUB_SHA: artifactCommit,
+      GITHUB_REF: "refs/heads/integration/mcbridge-1.1",
+      GITHUB_EVENT_NAME: "push",
+    };
+    const args = ["--rc", "--rust-dir", rustDir, "--require-clean"];
+    assert.throws(
+      () => runPackager([...args, "--out", "rejected-ci-assets"], { cwd: ws, env: { ...ciEnv, GITHUB_SHA: "f".repeat(40) } }),
+      /does not match git HEAD/
+    );
+    runPackager(args, { cwd: ws, encoding: "utf8", env: ciEnv });
 
     const rcInfo = JSON.parse(readFileSync(join(ws, "release-assets-rc/RC-BUILD-INFO.json"), "utf8"));
     const matrix = enumerateMatrixNodes(ws);
@@ -495,10 +510,8 @@ test("publish gate enforces reviewed runtime evidence bound to exact JAR SHA-256
     execFileSync("git", ["add", "docs/release/"], { cwd: ws, stdio: "pipe" });
     execFileSync("git", ["commit", "-m", "docs: add reviewed runtime evidence"], { cwd: ws, stdio: "pipe" });
 
-    execFileSync(
-      "node",
+    runPackager(
       [
-        packageScript,
         "--rc",
         "--verify",
         "release-assets-rc",
@@ -586,10 +599,8 @@ test("publish gate enforces reviewed runtime evidence bound to exact JAR SHA-256
     execFileSync("git", ["commit", "-m", "chore: code change after CI"], { cwd: ws, stdio: "pipe" });
     assert.throws(
       () =>
-        execFileSync(
-          "node",
+        runPackager(
           [
-            packageScript,
             "--rc",
             "--verify",
             "release-assets-rc",
