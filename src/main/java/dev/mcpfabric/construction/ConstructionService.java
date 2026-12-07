@@ -21,6 +21,7 @@ import net.minecraft.world.level.storage.LevelResource;
 
 import java.nio.file.*;
 import dev.mcpfabric.bridge.WorkAreaPolicy.Area;
+import dev.mcpfabric.construction.ConstructionReceipts.Receipt;
 import java.util.*;
 
 /** Restricted, non-atomic region editing. All state and world access is on the server thread. */
@@ -32,10 +33,10 @@ public final class ConstructionService {
 	private static final Map<String, Receipt> receipts = new LinkedHashMap<>();
 	private static MinecraftServer owner;
 	private static Path ledger;
+	private static ConstructionReceipts receiptStore;
 	private ConstructionService() {}
 
 	private record Edit(BlockPos pos, BlockState before, BlockState after) {}
-	private record Receipt(String key, String signature, String operationId) {}
 	private static final class Job {
 		final String id, area, dimension, policy;
 		final List<Edit> edits;
@@ -43,6 +44,7 @@ public final class ConstructionService {
 		final List<String> progress = new ArrayList<>();
 		final Set<Integer> applied = new LinkedHashSet<>();
 		String status = "preview", operationId;
+		boolean undoRequested;
 		int cursor;
 		final long previewTick;
 		Long startedTick, finishedTick;
@@ -76,6 +78,7 @@ public final class ConstructionService {
 		previews.clear(); operations.clear(); receipts.clear(); owner = null;
 		try {
 			ledger = server.getWorldPath(LevelResource.ROOT).toRealPath().resolve("data/mechagent-construction-ledger.json");
+			receiptStore = new ConstructionReceipts(ledger.resolveSibling("mechagent-construction-receipts"));
 			if (Files.exists(ledger)) {
 				if (Files.size(ledger) > 512_000) throw new IllegalStateException("Ledger exceeds size limit");
 				JsonArray entries = JsonParser.parseString(Files.readString(ledger)).getAsJsonArray();
@@ -90,25 +93,18 @@ public final class ConstructionService {
 		} catch (Exception e) { throw RpcException.unavailable("Construction ledger unavailable: " + e.getClass().getSimpleName()); }
 	}
 	private static void remember(Receipt receipt) throws RpcException {
-		if (receipts.size() >= MAX_RECORDS) throw RpcException.unavailable("Construction ledger is full; no new operations accepted.");
-		Map<String, Receipt> next = new LinkedHashMap<>(receipts); next.put(receipt.key(), receipt);
-		JsonArray array = new JsonArray();
-		for (Receipt r : next.values()) {
-			JsonObject o = new JsonObject(); o.addProperty("key", r.key()); o.addProperty("signature", r.signature()); o.addProperty("operationId", r.operationId()); array.add(o);
-		}
-		Path tmp = ledger.resolveSibling(ledger.getFileName() + ".tmp");
 		try {
-			Files.createDirectories(ledger.getParent());
-			byte[] contents = array.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
-			if (contents.length > 131_072) throw new IllegalStateException("Ledger size limit reached");
-			try (var channel = java.nio.channels.FileChannel.open(tmp, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE)) {
-				var buffer = java.nio.ByteBuffer.wrap(contents);
-				while (buffer.hasRemaining()) channel.write(buffer);
-				channel.force(true);
-			}
-			Files.move(tmp, ledger, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-			receipts.put(receipt.key(), receipt);
+			receiptStore.put(receipt);
 		} catch (Exception e) { throw RpcException.unavailable("Could not durably record the idempotency key; operation refused."); }
+	}
+	private static Receipt lookupReceipt(String key) throws RpcException {
+		Receipt legacy = receipts.get(key);
+		if (legacy != null) return legacy;
+		try {
+			return receiptStore.lookup(key);
+		} catch (Exception e) {
+			throw RpcException.unavailable("Could not verify the idempotency key; operation refused.");
+		}
 	}
 	private static Path journalPath(String operationId) throws RpcException {
 		try {
@@ -127,6 +123,7 @@ public final class ConstructionService {
 		JsonObject root = new JsonObject(); root.addProperty("schema", 1); root.addProperty("operationId", job.operationId);
 		root.addProperty("areaId", job.area); root.addProperty("dimension", job.dimension); root.addProperty("policy", job.policy);
 		root.addProperty("status", job.status); root.addProperty("previewTick", job.previewTick); root.addProperty("cursor", job.cursor);
+		root.addProperty("undoRequested", job.undoRequested);
 		if (job.startedTick != null) root.addProperty("startedTick", job.startedTick);
 		if (job.finishedTick != null) root.addProperty("finishedTick", job.finishedTick);
 		JsonArray items = new JsonArray();
@@ -215,7 +212,7 @@ public final class ConstructionService {
 	private static JsonElement commit(MinecraftServer server, RpcContext ctx) throws RpcException {
 		permit(); initialize(server); String id = ctx.getString("previewId"), key = ctx.getString("idempotencyKey");
 		if (!ConstructionPolicy.validKey(key)) throw RpcException.badRequest("Invalid idempotencyKey.");
-		String signature = "commit:" + id; Receipt old = receipts.get(key);
+		String signature = "commit:" + id; Receipt old = lookupReceipt(key);
 		if (old != null) return repeat(server, old, signature);
 		Job job = previews.get(id);
 		if (job == null) throw RpcException.notFound("Preview not found.");
@@ -236,6 +233,10 @@ public final class ConstructionService {
 		try { writeJournal(job); remember(new Receipt(key, signature, op)); }
 		catch (RpcException e) { job.operationId = null; job.status = "preview"; job.startedTick = null; throw e; }
 		operations.put(op, job);
+		if (operations.size() > MAX_RECORDS) {
+			// The journal remains queryable. Live undo is retained for the newest operations.
+			operations.remove(operations.keySet().iterator().next());
+		}
 		return describe(job);
 	}
 	private static JsonElement repeat(MinecraftServer server, Receipt receipt, String signature) throws RpcException {
@@ -256,6 +257,11 @@ public final class ConstructionService {
 			return describe(job);
 		}
 		for (Receipt r : receipts.values()) if (r.operationId().equals(id)) return recover(server, id);
+		try {
+			if (Files.isRegularFile(journalPath(id), LinkOption.NOFOLLOW_LINKS)) return recover(server, id);
+		} catch (RpcException ex) {
+			if (!"bad_request".equals(ex.code())) throw ex;
+		}
 		throw RpcException.notFound("Operation not found.");
 	}
 	private static JsonElement recover(MinecraftServer server, String operationId) throws RpcException {
@@ -295,7 +301,8 @@ public final class ConstructionService {
 			}
 			JsonObject out = new JsonObject(); out.addProperty("operationId", operationId); out.addProperty("status", "recovery_required");
 			out.addProperty("journalStatus", journalStatus); out.addProperty("gameTime", level.getGameTime());
-			out.addProperty("undoRequested", receipts.values().stream().anyMatch(r -> r.operationId().equals(operationId) && r.signature().equals("undo:" + operationId)));
+			out.addProperty("undoRequested", (root.has("undoRequested") && root.get("undoRequested").getAsBoolean())
+					|| receipts.values().stream().anyMatch(r -> r.operationId().equals(operationId) && r.signature().equals("undo:" + operationId)));
 			out.addProperty("note", "Observations show current state, not who changed it; no blocks were loaded or edits replayed.");
 			out.add("items", recovered); return out;
 		} catch (RpcException ex) { throw ex; }
@@ -304,7 +311,7 @@ public final class ConstructionService {
 	private static JsonElement undo(MinecraftServer server, RpcContext ctx) throws RpcException {
 		permit(); initialize(server); String id = ctx.getString("operationId"), key = ctx.getString("idempotencyKey");
 		if (!ConstructionPolicy.validKey(key)) throw RpcException.badRequest("Invalid idempotencyKey.");
-		String signature = "undo:" + id; Receipt old = receipts.get(key);
+		String signature = "undo:" + id; Receipt old = lookupReceipt(key);
 		if (old != null) return repeat(server, old, signature);
 		Job job = operations.get(id);
 		if (job == null) throw RpcException.unavailable("Operation cannot be recovered after restart.");
@@ -319,6 +326,7 @@ public final class ConstructionService {
 			if (level.getBlockState(edit.pos()).equals(edit.after())) validateExisting(level, edit.pos(), edit.after(), area);
 		}
 		remember(new Receipt(key, signature, id));
+		job.undoRequested = true;
 		job.cursor = job.edits.size() - 1; job.status = "undo_running"; job.startedTick = Levels.resolve(server, job.dimension).getGameTime(); job.finishedTick = null;
 		try { writeJournal(job); } catch (RpcException e) { job.status = "interrupted"; throw e; }
 		return describe(job);
@@ -351,7 +359,8 @@ public final class ConstructionService {
 					}
 					job.results.set(index, result);
 					job.progress.set(index, result);
-					writeJournal(job);
+					// The next durable intent includes this outcome. If interrupted first,
+					// recovery uses the previous durable intent and the observed world state.
 				}
 				if (undo ? job.cursor < 0 : job.cursor >= job.edits.size()) {
 					job.status = ConstructionPolicy.completedStatus(undo, job.results);
@@ -365,7 +374,7 @@ public final class ConstructionService {
 		}
 	}
 	public static void clear(MinecraftServer server) {
-		if (owner == server) { owner = null; previews.clear(); operations.clear(); receipts.clear(); }
+		if (owner == server) { owner = null; previews.clear(); operations.clear(); receipts.clear(); receiptStore = null; }
 	}
 	private static JsonObject describe(Job job) {
 		JsonObject o = new JsonObject(); o.addProperty("previewId", job.id);

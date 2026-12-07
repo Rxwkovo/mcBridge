@@ -29,6 +29,16 @@ class BoundedSnapshotCacheTest {
 	}
 
 	@Test
+	void clearingWorldDropsEveryOutstandingSnapshotWithoutWaitingForExpiry() {
+		BoundedSnapshotCache cache = new BoundedSnapshotCache(2, 3, 100, () -> 0);
+		String oldWorld = cache.put("first world", List.of("first"));
+		cache.clear();
+		String newWorld = cache.put("second world", List.of("second"));
+		assertNull(cache.get(oldWorld));
+		assertEquals(List.of("second"), cache.get(newWorld).records);
+	}
+
+	@Test
 	void enforcesCountAndSerializedSize() {
 		BoundedSnapshotCache cache = new BoundedSnapshotCache(1, 2, 100, () -> 0);
 		assertThrows(IllegalArgumentException.class, () -> cache.put("m", List.of("a", "b", "c")));

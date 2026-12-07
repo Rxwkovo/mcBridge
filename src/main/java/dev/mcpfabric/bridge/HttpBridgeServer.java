@@ -1,9 +1,9 @@
 package dev.mcpfabric.bridge;
 
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
-import dev.mcpfabric.McpFabric;
 import dev.mcpfabric.config.McpConfig;
 import dev.mcpfabric.events.EventBus;
 
@@ -15,8 +15,11 @@ import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
-import java.util.concurrent.Executors;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
@@ -31,6 +34,9 @@ import java.util.concurrent.atomic.AtomicInteger;
 public final class HttpBridgeServer {
 	/** Largest request body read; RPC calls are small JSON objects, NBT strings included. */
 	private static final int MAX_BODY_BYTES = 1 << 20;
+	static final int HTTP_BACKLOG = 64;
+	static final int MAX_HTTP_THREADS = 40;
+	static final int MAX_HTTP_QUEUE = 64;
 
 	private final McpConfig cfg;
 	private final RpcRouter router;
@@ -41,6 +47,7 @@ public final class HttpBridgeServer {
 	private final AtomicInteger probeRequests = new AtomicInteger();
 
 	private HttpServer http;
+	private ExecutorService executor;
 
 	public HttpBridgeServer(McpConfig cfg, RpcRouter router, EventBus events, SseHub sse) {
 		new java.security.SecureRandom().nextBytes(identitySalt);
@@ -51,7 +58,7 @@ public final class HttpBridgeServer {
 	}
 
 	public void start() throws IOException {
-		http = HttpServer.create(new InetSocketAddress(cfg.host, cfg.port), 0);
+		http = HttpServer.create(new InetSocketAddress(cfg.host, cfg.port), HTTP_BACKLOG);
 
 		AtomicInteger n = new AtomicInteger();
 		ThreadFactory tf = r -> {
@@ -59,7 +66,15 @@ public final class HttpBridgeServer {
 			t.setDaemon(true);
 			return t;
 		};
-		http.setExecutor(Executors.newCachedThreadPool(tf));
+		ThreadPoolExecutor pool = new ThreadPoolExecutor(
+				MAX_HTTP_THREADS, MAX_HTTP_THREADS,
+				30L, TimeUnit.SECONDS,
+				new ArrayBlockingQueue<>(MAX_HTTP_QUEUE),
+				tf,
+				new ThreadPoolExecutor.AbortPolicy());
+		pool.allowCoreThreadTimeOut(true);
+		executor = pool;
+		http.setExecutor(executor);
 
 		http.createContext("/health", this::handleHealth);
 		http.createContext("/info", this::handleInfo);
@@ -68,13 +83,21 @@ public final class HttpBridgeServer {
 		if (Boolean.getBoolean("mechagent.experimentalCapabilityProbe")) http.createContext("/experimental/probe-lease", this::handleProbeLease);
 		http.start();
 
-		McpFabric.LOGGER.info("[mcpfabric] HTTP bridge listening on http://{}:{}", cfg.host, cfg.port);
+		OwnerOnlyFiles.logInfo("[mcpfabric] HTTP bridge listening on http://{}:{}", cfg.host, port());
+	}
+
+	public int port() {
+		return http != null ? http.getAddress().getPort() : cfg.port;
 	}
 
 	public void stop() {
 		if (http != null) {
 			http.stop(0);
 			http = null;
+		}
+		if (executor != null) {
+			executor.shutdownNow();
+			executor = null;
 		}
 	}
 
@@ -116,20 +139,43 @@ public final class HttpBridgeServer {
 					"Request body exceeds " + MAX_BODY_BYTES + " bytes.", null)));
 			return;
 		}
-		JsonObject req;
+		JsonElement parsed;
 		try {
-			req = Json.GSON.fromJson(body, JsonObject.class);
+			parsed = Json.GSON.fromJson(body, JsonElement.class);
 		} catch (Exception e) {
 			respond(ex, 400, Json.GSON.toJson(Json.envelopeError("bad_request", "Body must be a JSON object.", null)));
 			return;
 		}
-		if (req == null) {
+		if (parsed == null) {
 			respond(ex, 400, Json.GSON.toJson(Json.envelopeError("bad_request", "Empty body.", null)));
 			return;
 		}
+		if (!parsed.isJsonObject()) {
+			respond(ex, 400, Json.GSON.toJson(Json.envelopeError("bad_request", "Body must be a JSON object.", null)));
+			return;
+		}
+		JsonObject req = parsed.getAsJsonObject();
 
-		String method = req.has("method") && !req.get("method").isJsonNull() ? req.get("method").getAsString() : null;
-		JsonObject params = req.has("params") && req.get("params").isJsonObject() ? req.getAsJsonObject("params") : new JsonObject();
+		JsonElement methodEl = req.get("method");
+		if (methodEl == null || methodEl.isJsonNull()) {
+			respond(ex, 400, Json.GSON.toJson(Json.envelopeError("bad_request", "Missing 'method'.", null)));
+			return;
+		}
+		if (!methodEl.isJsonPrimitive() || !methodEl.getAsJsonPrimitive().isString()) {
+			respond(ex, 400, Json.GSON.toJson(Json.envelopeError("bad_request", "'method' must be a string.", null)));
+			return;
+		}
+		String method = methodEl.getAsString();
+		if (method.isBlank()) {
+			respond(ex, 400, Json.GSON.toJson(Json.envelopeError("bad_request", "Missing 'method'.", null)));
+			return;
+		}
+		JsonElement paramsEl = req.get("params");
+		if (paramsEl != null && !paramsEl.isJsonNull() && !paramsEl.isJsonObject()) {
+			respond(ex, 400, Json.GSON.toJson(Json.envelopeError("bad_request", "'params' must be a JSON object.", null)));
+			return;
+		}
+		JsonObject params = paramsEl != null && paramsEl.isJsonObject() ? paramsEl.getAsJsonObject() : new JsonObject();
 
 		if (access == Access.READ && !ReadAccess.allowed(method)) {
 			respond(ex, 403, Json.GSON.toJson(Json.envelopeError("forbidden",

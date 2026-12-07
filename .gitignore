@@ -7,6 +7,7 @@ run/
 
 # Stonecutter (generated per-version build output and caches; versions/<v>/gradle.properties is tracked)
 versions/*/build/
+versions/*/logs/
 .stonecutter/
 
 # IDE
@@ -53,3 +54,6 @@ integration-test/
 
 # Stable release staging
 /release-assets/
+/release-assets-rc/
+/release-assets-rust/
+/release-assets-rust-diagnostic/

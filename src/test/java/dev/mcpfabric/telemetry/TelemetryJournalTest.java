@@ -8,6 +8,35 @@ import java.nio.file.Files;
 import static org.junit.jupiter.api.Assertions.*;
 
 class TelemetryJournalTest {
+	@Test void replaysMeterReclamationAcrossRepeatedCapacityCycles(@TempDir Path root) throws Exception {
+		TelemetryJournal journal = new TelemetryJournal(root, null);
+		awaitReady(journal);
+		for (int index = 0; index < 20; index++) {
+			if (index >= 16) assertTrue(journal.append(meter("fixture-" + (index - 16), true)));
+			assertTrue(journal.append(meter("fixture-" + index, false)));
+		}
+		journal.close();
+		TelemetryJournal reopened = new TelemetryJournal(root, journal);
+		try {
+			awaitReady(reopened);
+			assertNull(reopened.failure());
+			var ids = reopened.recovered().stream().map(row -> row.get("meterId").getAsString()).toList();
+			assertEquals(16, ids.size());
+			assertFalse(ids.contains("fixture-0"));
+			assertTrue(ids.contains("fixture-19"));
+		} finally {
+			reopened.close();
+		}
+	}
+
+	private static JsonObject meter(String id, boolean reclaimed) {
+		JsonObject row = new JsonObject();
+		row.addProperty("type", "meter_state");
+		row.addProperty("meterId", id);
+		row.addProperty("reclaimed", reclaimed);
+		return row;
+	}
+
 	@Test void recoversEventsWithoutOverwriting(@TempDir Path root) throws Exception {
 		TelemetryJournal first = new TelemetryJournal(root, null);
 		awaitReady(first);

@@ -33,6 +33,24 @@ final class FabricPlatform implements Platform {
 		return version(McpFabric.MOD_ID, "dev");
 	}
 
+	private volatile java.util.Map<String, String> mods;
+
+	@Override
+	public synchronized java.util.Map<String, String> loadedMods() {
+		if (mods == null) {
+			var detected = new java.util.TreeMap<String, String>();
+			FabricLoader.getInstance().getAllMods().forEach(mod ->
+					detected.put(mod.getMetadata().getId(), mod.getMetadata().getVersion().getFriendlyString()));
+			mods = java.util.Collections.unmodifiableMap(detected);
+		}
+		return mods;
+	}
+
+	@Override
+	public String loaderVersion() {
+		return version("fabricloader", null);
+	}
+
 	private static String version(String modId, String fallback) {
 		return FabricLoader.getInstance()
 				.getModContainer(modId)

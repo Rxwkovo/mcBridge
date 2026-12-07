@@ -4,6 +4,8 @@ import com.google.gson.JsonObject;
 import dev.mcpfabric.McpFabric;
 import dev.mcpfabric.client.handlers.InteractHandlers;
 import dev.mcpfabric.client.nav.LevelNavWorld;
+import dev.mcpfabric.handlers.support.Takeover;
+import dev.mcpfabric.nav.NavGuidance;
 import dev.mcpfabric.nav.NavPlanner;
 import dev.mcpfabric.nav.NavPos;
 import net.minecraft.client.Minecraft;
@@ -57,6 +59,7 @@ public final class BotController {
 	/** The current mining was started by navigation: its result goes to the walker, not to an event. */
 	private boolean navMining;
 	private String navMiningResult;
+	private boolean pendingStopDestroy;
 
 	// navigation
 	private List<NavPlanner.Step> path;
@@ -123,7 +126,19 @@ public final class BotController {
 	}
 
 	public synchronized void stopMining() {
+		boolean wasMining = this.miningPos != null || this.navMining;
 		this.miningPos = null;
+		this.navMining = false;
+		this.miningTicks = 0;
+		if (wasMining) {
+			Minecraft mc = Minecraft.getInstance();
+			if (mc != null && mc.isSameThread() && mc.gameMode != null) {
+				mc.gameMode.stopDestroyBlock();
+				this.pendingStopDestroy = false;
+			} else {
+				this.pendingStopDestroy = true;
+			}
+		}
 	}
 
 	public synchronized void startNavigation(List<NavPlanner.Step> path, BlockPos start, BlockPos target, double reachRadius,
@@ -180,6 +195,28 @@ public final class BotController {
 		}
 
 		synchronized (this) {
+			if (Takeover.paused()) {
+				if (path != null) {
+					stopNavigationInternal("paused by the player");
+				}
+				if (miningPos != null || navMining || pendingStopDestroy) {
+					if (mc.gameMode != null) mc.gameMode.stopDestroyBlock();
+					miningPos = null;
+					navMining = false;
+					miningTicks = 0;
+					pendingStopDestroy = false;
+				}
+				stopAllMovement();
+				if (drivingKeys) {
+					releaseKeys(mc.options);
+					drivingKeys = false;
+				}
+				return;
+			}
+			if (pendingStopDestroy) {
+				if (mc.gameMode != null) mc.gameMode.stopDestroyBlock();
+				pendingStopDestroy = false;
+			}
 			if (path != null) {
 				steer(mc, p);
 			}
@@ -339,7 +376,9 @@ public final class BotController {
 		double dz = node.getZ() + 0.5 - p.getZ();
 		double horiz = Math.sqrt(dx * dx + dz * dz);
 		face(p, dx, dz);
-		fwd = true;
+		int prevY = previousPos().y();
+		boolean descending = move == NavPlanner.Move.FALL || node.getY() < prevY;
+		fwd = !(descending && horiz < 0.25 && p.getY() > node.getY() + 0.5);
 		back = left = right = false;
 		sprint = navSprint && move != NavPlanner.Move.SWIM && !p.isInWater();
 		if (p.isInWater()) {
@@ -348,7 +387,10 @@ public final class BotController {
 		} else if (node.getY() > p.getY() + 0.4) {
 			jumpOnceTicks = Math.max(jumpOnceTicks, 1);
 		}
-		if (horiz < 0.55) advance(p);
+		boolean settled = p.onGround() || p.isInWater() || p.onClimbable();
+		if (NavGuidance.canAdvanceWalk(move, prevY, node.getY(), p.getY(), horiz, settled)) {
+			advance(p);
+		}
 	}
 
 	/** Ladders and vines: jump held climbs, nothing held slides down. */

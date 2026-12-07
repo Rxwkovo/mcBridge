@@ -1,4 +1,4 @@
-use std::{collections::HashMap, sync::Arc, time::Duration};
+use std::{collections::HashMap, sync::Arc};
 
 use axum::{
     Json, Router,
@@ -9,7 +9,8 @@ use axum::{
     routing::get,
 };
 use rmcp::transport::streamable_http_server::{
-    StreamableHttpServerConfig, StreamableHttpService, session::local::LocalSessionManager,
+    StreamableHttpServerConfig, StreamableHttpService,
+    session::{SessionManager, local::LocalSessionManager},
 };
 use serde::Deserialize;
 use serde_json::Value;
@@ -33,6 +34,23 @@ struct Access {
 #[derive(Clone)]
 pub struct HttpSession(pub CancellationToken);
 
+impl Access {
+    async fn track_session(&self, id: String, lifetime: CancellationToken) {
+        self.closing
+            .lock()
+            .await
+            .insert(id.clone(), lifetime.clone());
+        let sessions = self.sessions.clone();
+        let closing = self.closing.clone();
+        tokio::spawn(async move {
+            lifetime.cancelled().await;
+            if closing.lock().await.remove(&id).is_some() {
+                let _ = sessions.close_session(&id.into()).await;
+            }
+        });
+    }
+}
+
 pub fn router(
     bridge: Bridge,
     catalogue: Arc<Catalogue>,
@@ -40,9 +58,7 @@ pub fn router(
     factory: Factory,
     port: u16,
 ) -> Router {
-    let mut sessions = LocalSessionManager::default();
-    sessions.session_config.keep_alive = Some(Duration::from_secs(30 * 60));
-    let sessions = Arc::new(sessions);
+    let sessions = Arc::new(LocalSessionManager::default());
     let mcp_factory = factory.clone();
     let hosts = local_hosts(port);
     let mut config = StreamableHttpServerConfig::default();
@@ -193,10 +209,7 @@ async fn local_only(State(access): State<Access>, mut request: Request, next: Ne
             .get("mcp-session-id")
             .and_then(|id| id.to_str().ok())
         {
-            let active = access.sessions.sessions.read().await;
-            let mut closing = access.closing.lock().await;
-            closing.retain(|id, _| active.contains_key(id.as_str()));
-            closing.insert(id.to_owned(), lifetime);
+            access.track_session(id.to_owned(), lifetime).await;
         }
         response
     } else if mcp && request.method() == axum::http::Method::DELETE {
@@ -225,4 +238,33 @@ async fn local_only(State(access): State<Access>, mut request: Request, next: Ne
             .insert(header::CACHE_CONTROL, "no-store".parse().unwrap());
     }
     response
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    #[tokio::test]
+    async fn ended_peer_reclaims_session_without_delete_or_another_client() {
+        let access = Access {
+            port: 0,
+            sessions: Arc::default(),
+            opening: Arc::default(),
+            closing: Arc::default(),
+        };
+        let (id, _transport) = access.sessions.create_session().await.unwrap();
+        let lifetime = CancellationToken::new();
+        access.track_session(id.to_string(), lifetime.clone()).await;
+        assert!(access.sessions.has_session(&id).await.unwrap());
+        lifetime.cancel();
+        tokio::time::timeout(Duration::from_secs(2), async {
+            while access.sessions.has_session(&id).await.unwrap() {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .unwrap();
+        assert!(access.closing.lock().await.is_empty());
+    }
 }

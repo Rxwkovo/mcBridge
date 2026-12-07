@@ -73,6 +73,34 @@ public final class Levels {
 		return BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString();
 	}
 
+	/** Verify that a canonical {@code namespace:path} identifier exists in the block registry. */
+	public static boolean isRegisteredBlock(String id) {
+		return isRegistered(BuiltInRegistries.BLOCK, id);
+	}
+
+	/** Verify that a canonical {@code namespace:path} identifier exists in the item registry. */
+	public static boolean isRegisteredItem(String id) {
+		return isRegistered(BuiltInRegistries.ITEM, id);
+	}
+
+	/** Verify that a canonical {@code namespace:path} identifier exists in the mob effect registry. */
+	public static boolean isRegisteredEffect(String id) {
+		return isRegistered(BuiltInRegistries.MOB_EFFECT, id);
+	}
+
+	/** Verify that a canonical {@code namespace:path} identifier exists in the entity type registry. */
+	public static boolean isRegisteredEntityType(String id) {
+		return isRegistered(BuiltInRegistries.ENTITY_TYPE, id);
+	}
+
+	private static boolean isRegistered(net.minecraft.core.Registry<?> registry, String id) {
+		//? if <1.21.11 {
+		ResourceLocation key = ResourceLocation.tryParse(id);
+		//?} else
+		/*Identifier key = Identifier.tryParse(id);*/
+		return key != null && registry.containsKey(key);
+	}
+
 	@SuppressWarnings({"unchecked", "rawtypes"})
 	private static String propertyValue(Property property, Comparable value) {
 		return property.getName(value);

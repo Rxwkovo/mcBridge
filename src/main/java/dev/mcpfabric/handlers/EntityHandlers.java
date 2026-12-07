@@ -9,9 +9,11 @@ import dev.mcpfabric.bridge.MainThread;
 import dev.mcpfabric.bridge.RpcContext;
 import dev.mcpfabric.bridge.RpcException;
 import dev.mcpfabric.bridge.RpcRouter;
+import dev.mcpfabric.handlers.support.CommandParameters;
 import dev.mcpfabric.handlers.support.CommandRunner;
 import dev.mcpfabric.handlers.support.Gates;
 import dev.mcpfabric.handlers.support.Levels;
+import dev.mcpfabric.handlers.support.VisionLimits;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.MinecraftServer;
@@ -30,8 +32,10 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.PriorityQueue;
 import java.util.Set;
 import java.util.UUID;
 
@@ -43,7 +47,7 @@ public final class EntityHandlers {
 		router.register("entities.query", ctx -> onServer(server -> {
 			Gates.vision();
 			ServerLevel level = Levels.resolve(server, ctx.optString("dimension", null));
-			double radius = ctx.optDouble("radius", 32.0);
+			double radius = VisionLimits.entitiesRadius(ctx.optDouble("radius", 32.0));
 			Vec3 center;
 			String centerSource;
 			double[] c = ctx.optVec3("center");
@@ -64,21 +68,35 @@ public final class EntityHandlers {
 			final Vec3 origin = center;
 			boolean includePlayers = ctx.optBool("includePlayers", true);
 			boolean onlyLiving = ctx.optBool("onlyLiving", false);
-			int maxResults = ctx.optInt("maxResults", 100);
-			Set<String> types = new HashSet<>(ctx.getStringList("types"));
+			int maxResults = VisionLimits.entitiesMaxResults(ctx.optInt("maxResults", 100));
+			List<String> rawTypes = ctx.getStringList("types");
+			VisionLimits.filterCount(rawTypes.size(), "types");
+			Set<String> types = new HashSet<>(rawTypes);
 
 			AABB box = new AABB(origin, origin).inflate(radius);
-			List<Entity> entities = level.getEntities((Entity) null, box, e -> {
+			record RankedEntity(Entity entity, double dist) {}
+			PriorityQueue<RankedEntity> nearest = new PriorityQueue<>(maxResults,
+					Comparator.comparingDouble(RankedEntity::dist).reversed());
+			int[] total = {0};
+			level.getEntities((Entity) null, box, e -> {
 				if (!includePlayers && e instanceof Player) return false;
 				if (onlyLiving && !(e instanceof LivingEntity)) return false;
 				if (!types.isEmpty() && !types.contains(typeId(e))) return false;
-				return e.position().distanceTo(origin) <= radius;
+				double dist = e.position().distanceTo(origin);
+				if (dist > radius) return false;
+				total[0]++;
+				if (nearest.size() < maxResults || dist < nearest.peek().dist()) {
+					nearest.add(new RankedEntity(e, dist));
+					if (nearest.size() > maxResults) nearest.poll();
+				}
+				return false;
 			});
-			entities.sort((a, b) -> Double.compare(a.position().distanceTo(origin), b.position().distanceTo(origin)));
+			List<RankedEntity> sorted = new ArrayList<>(nearest);
+			sorted.sort(Comparator.comparingDouble(RankedEntity::dist));
 
 			JsonArray arr = new JsonArray();
-			for (int i = 0; i < Math.min(maxResults, entities.size()); i++) {
-				arr.add(describe(entities.get(i), origin));
+			for (RankedEntity re : sorted) {
+				arr.add(describe(re.entity(), origin));
 			}
 			JsonObject o = new JsonObject();
 			o.addProperty("dimension", Levels.dimensionId(level));
@@ -88,7 +106,7 @@ public final class EntityHandlers {
 			centerJson.addProperty("z", origin.z);
 			o.add("center", centerJson);
 			o.addProperty("centerSource", centerSource);
-			o.addProperty("total", entities.size());
+			o.addProperty("total", total[0]);
 			o.addProperty("returned", arr.size());
 			o.add("entities", arr);
 			return o;
@@ -111,9 +129,12 @@ public final class EntityHandlers {
 
 		router.register("entities.summon", ctx -> writeOnServer(server -> {
 			ServerLevel level = Levels.resolve(server, ctx.optString("dimension", null));
-			String type = ctx.getString("type");
+			String type = CommandParameters.canonicalId(ctx.getString("type"), "type");
+			if (!Levels.isRegisteredEntityType(type)) {
+				throw RpcException.badRequest("Unknown entity type: " + type);
+			}
 			double x = ctx.getDouble("x"), y = ctx.getDouble("y"), z = ctx.getDouble("z");
-			String nbt = ctx.optString("nbt", null);
+			String nbt = CommandParameters.entityNbt(ctx.optString("nbt", null));
 			Gates.dataTags(nbt);
 			String cmd = "summon " + type + " " + CommandRunner.num(x) + " " + CommandRunner.num(y) + " " + CommandRunner.num(z)
 					+ (nbt != null ? " " + nbt : "");
@@ -224,9 +245,10 @@ public final class EntityHandlers {
 	}
 
 	private static JsonElement writeOnServer(ServerWork work) throws RpcException {
-		if (!McpFabric.config().enableWorldWrite) {
-			throw RpcException.unavailable("World writes are disabled in mcpfabric.config.json (enableWorldWrite=false).");
-		}
-		return onServer(work);
+		Gates.worldWrite();
+		return onServer(server -> {
+			Gates.worldWrite();
+			return work.run(server);
+		});
 	}
 }
