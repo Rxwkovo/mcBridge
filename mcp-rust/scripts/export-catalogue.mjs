@@ -1,7 +1,7 @@
 import { createRequire } from "node:module";
 import { readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { TOOLS, recipeTools } from "../../mcp-server/dist/tools.js";
+import { EXPERIMENTAL_AERO_TOOLS, TOOLS, recipeTools } from "../../mcp-server/dist/tools.js";
 import { groupOfMethod, TOOL_GROUPS, TOOL_PROFILES } from "../../mcp-server/dist/toolsets.js";
 import { UNTRUSTED_NOTICE, UNTRUSTED_INSTRUCTIONS } from "../../mcp-server/dist/untrusted.js";
 import { AGENT_TOOLS } from "../../mcp-server/dist/agent/tools.js";
@@ -71,7 +71,7 @@ const extensions = [
 const output = JSON.stringify({
   groups: TOOL_GROUPS, profiles: TOOL_PROFILES, instructions: instructionText("BASE") + UNTRUSTED_INSTRUCTIONS,
   agentInstructions: instructionText("AGENT"), scriptInstructions: instructionText("SCRIPT"), untrustedNotice: UNTRUSTED_NOTICE,
-  tools: TOOLS.map(serialize), experiments, variants,
+  tools: TOOLS.map(serialize), aeroTools: EXPERIMENTAL_AERO_TOOLS.map(serialize), experiments, variants,
   extensions, dashboardResource,
 }, null, 2) + "\n";
 const html = dashboardHtml().replace(/^[\t ]+$/gm, "");

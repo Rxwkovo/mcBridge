@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { TOOLS } from "../src/tools.js";
+import { EXPERIMENTAL_AERO_TOOLS, TOOLS } from "../src/tools.js";
 import { markUntrusted, sourceOf, UNTRUSTED_NOTICE } from "../src/untrusted.js";
 
 test("tools that return text from players or the world are marked untrusted", () => {
@@ -29,6 +29,10 @@ test("tools that return text from players or the world are marked untrusted", ()
   // Writes that return no game text stay plain.
   assert.ok(!marked.has("set_block"));
   assert.ok(!marked.has("send_chat"));
+  // Experimental aero telemetry carries sublevel names and mod-authored strings.
+  for (const tool of EXPERIMENTAL_AERO_TOOLS) {
+    assert.equal(tool.untrusted, true, `${tool.name} must be marked untrusted`);
+  }
 });
 
 test("chat and system messages name their source", () => {

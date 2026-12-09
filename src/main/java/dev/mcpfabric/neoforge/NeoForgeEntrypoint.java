@@ -37,6 +37,8 @@ public final class NeoForgeEntrypoint {
 	static ExecutionEvidenceService executionEvidence() { return executionEvidence; }
 	private static volatile LogisticsService logistics;
 	static LogisticsService logistics() { return logistics; }
+	private static volatile AeroTraceService aeroTrace;
+	private static volatile boolean aeroListenerRegistered;
 	*///?}
 	public NeoForgeEntrypoint(IEventBus modBus, ModContainer container, Dist dist) {
 		McpFabric.init(new NeoForgePlatform(container, dist));
@@ -48,6 +50,7 @@ public final class NeoForgeEntrypoint {
 		if (ExecutionEvidenceHandlers.enabled()) ExecutionEvidenceHandlers.register(McpFabric.router(), () -> recipeIndex);
 		if (LogisticsHandlers.enabled()) LogisticsHandlers.register(McpFabric.router(), () -> recipeIndex);
 		if (FactoryPlanHandlers.enabled()) FactoryPlanHandlers.register(McpFabric.router(), () -> recipeIndex);
+		if (AeroTelemetryHandlers.enabled()) AeroTelemetryHandlers.register(McpFabric.router(), () -> aeroListenerRegistered ? aeroTrace : null);
 		*///?}
 
 		IEventBus bus = NeoForge.EVENT_BUS;
@@ -75,12 +78,17 @@ public final class NeoForgeEntrypoint {
 		if (ExecutionEvidenceHandlers.enabled() && dev.mcpfabric.adapters.CreateAdapterProvider.isVerifiedRuntime(McpFabric.platform()))
 			executionEvidence = new ExecutionEvidenceService();
 		if (LogisticsHandlers.enabled() && executionEvidence != null) logistics = new LogisticsService();
+		if (AeroTelemetryHandlers.enabled()) {
+			aeroTrace = new AeroTraceService();
+			registerAeroSubstepListener();
+		}
 		*///?}
 	}
 
 	private static void onServerStopping(ServerStoppingEvent event) {
 		//? if <1.21.2 {
-		/*if (logistics != null) { logistics.close(); logistics = null; }
+		/*if (aeroTrace != null) { aeroTrace.close(); aeroTrace = null; }
+		if (logistics != null) { logistics.close(); logistics = null; }
 		if (executionEvidence != null) { executionEvidence.close(); executionEvidence = null; }
 		if (probeService != null) { probeService.close(); probeService = null; }
 		if (recipeIndex != null) { recipeIndex.close(); recipeIndex = null; }
@@ -102,7 +110,34 @@ public final class NeoForgeEntrypoint {
 		McpFabric.onServerTick(event.getServer());
 	}
 	//? if <1.21.2 {
-	/*private static void onDatapackSync(net.neoforged.neoforge.event.OnDatapackSyncEvent event) {
+	/*@SuppressWarnings("unchecked")
+	private static void registerAeroSubstepListener() {
+		if (aeroListenerRegistered || !dev.mcpfabric.adapters.AeroAdapterProvider.isVerifiedRuntime(McpFabric.platform())) return;
+		try {
+			Class<?> raw = Class.forName("dev.ryanhcode.sable.neoforge.event.ForgeSablePostPhysicsTickEvent");
+			if (!net.neoforged.bus.api.Event.class.isAssignableFrom(raw)) return;
+			Class<? extends net.neoforged.bus.api.Event> eventClass = (Class<? extends net.neoforged.bus.api.Event>) raw;
+			NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, false, eventClass, event -> {
+				AeroTraceService trace = aeroTrace;
+				if (trace == null || !trace.hasActiveTraces()) return;
+				try {
+					Object sys = event.getClass().getMethod("getPhysicsSystem").invoke(event);
+					double dt = ((Number) event.getClass().getMethod("getTimeStep").invoke(event)).doubleValue();
+					if (sys != null && sys.getClass().getMethod("getLevel").invoke(sys) instanceof ServerLevel lvl) {
+						double fraction = ((Number) sys.getClass().getMethod("getPartialPhysicsTick").invoke(sys)).doubleValue();
+						int steps = (int) Math.round(0.05 / dt);
+						int index = (int) Math.round(fraction * steps) - 1;
+						if (index >= 0 && index < steps) trace.onPhysicsSubstep(lvl, dt, index);
+					}
+				} catch (ReflectiveOperationException | RuntimeException ignored) {
+				}
+			});
+			aeroListenerRegistered = true;
+		} catch (ClassNotFoundException | LinkageError ignored) {
+		}
+	}
+
+	private static void onDatapackSync(net.neoforged.neoforge.event.OnDatapackSyncEvent event) {
 		if (event.getPlayer() != null) return;
 		var index=recipeIndex;if(index==null)return;
 		var server=event.getPlayerList().getServer();

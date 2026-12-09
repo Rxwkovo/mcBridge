@@ -151,6 +151,14 @@ const dimensionOpt = {
     .describe('Dimension id, e.g. "minecraft:overworld", "minecraft:the_nether". Defaults to the current/overworld dimension.'),
 };
 
+const boundedDimensionOpt = {
+  dimension: z
+    .string()
+    .max(256)
+    .optional()
+    .describe('Dimension id, e.g. "minecraft:overworld", "minecraft:the_nether". Defaults to the current/overworld dimension.'),
+};
+
 const playerRef = {
   player: z
     .string()
@@ -998,6 +1006,88 @@ export const TOOLS: ToolDef[] = [
       limit: z.number().int().min(1).max(500).optional().default(50),
       types: z.array(z.string()).optional().describe('Event type filter, e.g. ["chat","player_damage","entity_death"].'),
       sinceId: z.number().int().min(0).optional().describe("Only return events with id greater than this."),
+    },
+    annotations: READ,
+    untrusted: true,
+  },
+];
+
+/** Opt-in Sable / Aeronautics read-only telemetry tools gated behind MECHAGENT_EXPERIMENTAL_AERO=true. */
+export const EXPERIMENTAL_AERO_TOOLS: ToolDef[] = [
+  {
+    name: "get_aero_catalog",
+    method: "experimental.aeroCatalog",
+    title: "Read Sable & Aeronautics physics catalog",
+    description:
+      "Needs -Dmechagent.experimentalAeroTelemetry=true, MECHAGENT_EXPERIMENTAL_AERO=true, enableVision and enableRegistryRead. Read Sable 2.0.4 and Create: Aeronautics / Simulated 1.3.3 physics catalog on NeoForge 1.21.1: substep clock, dimension gravity/air density/pressure curve metadata, addon config constants, and optional per-block mass/aerodynamics properties (max 64 blockIds). Fails closed with status metadata when Sable or expected mod versions are absent.",
+    inputSchema: {
+      ...boundedDimensionOpt,
+      blockIds: z
+        .array(z.string().max(256))
+        .max(64)
+        .optional()
+        .describe('Optional block registry IDs to inspect (max 64), e.g. ["aeronautics:sail"].'),
+    },
+    annotations: READ,
+    untrusted: true,
+  },
+  {
+    name: "list_aero_sublevels",
+    method: "experimental.aeroSublevels",
+    title: "List Sable sublevels in dimension",
+    description:
+      "Needs -Dmechagent.experimentalAeroTelemetry=true, MECHAGENT_EXPERIMENTAL_AERO=true and enableVision. Page live Sable ServerSubLevel entries in a dimension (pose, bounding box, world velocity, mass/inertia summary, and untrusted user/mod-authored names). Fails closed when Sable is absent or unverified.",
+    inputSchema: {
+      ...boundedDimensionOpt,
+      offset: z.number().int().min(0).max(65535).optional().describe("Pagination offset (>= 0, default 0)."),
+      limit: z.number().int().min(1).max(64).optional().describe("Maximum sublevels to return (1..64, default 32)."),
+    },
+    annotations: READ,
+    untrusted: true,
+  },
+  {
+    name: "inspect_aero_sublevel_state",
+    method: "experimental.aeroSublevelState",
+    title: "Inspect Sable sublevel physics state",
+    description:
+      "Needs -Dmechagent.experimentalAeroTelemetry=true, MECHAGENT_EXPERIMENTAL_AERO=true and enableVision. Read instantaneous sublevel pose, world/local center of mass, effective mass and full 3x3 inertia tensor, linear/angular velocity, logical-vs-world point velocity samples (max 16 samplePoints), active point forces, and queued force groups separately from direct impulses (which do not appear in queuedForceGroups). Never mutates physics or enables force tracking.",
+    inputSchema: {
+      ...boundedDimensionOpt,
+      uuid: z.string().uuid().describe("SubLevel UUID from list_aero_sublevels."),
+      samplePoints: z
+        .array(z.object(vec3()))
+        .max(16)
+        .optional()
+        .describe("Optional logical sublevel coordinates to evaluate world transform and point velocity (max 16)."),
+    },
+    annotations: READ,
+    untrusted: true,
+  },
+  {
+    name: "trace_aero_sublevel",
+    method: "experimental.aeroTrace",
+    title: "Read native Sable substep trace",
+    description:
+      'Needs -Dmechagent.experimentalAeroTelemetry=true, MECHAGENT_EXPERIMENTAL_AERO=true and enableVision. Manage a bounded read-only trace lease attached to native Sable post-substep physics events (never treats Minecraft server ticks as substeps). mode="start" requires uuid (returns a 43-char handle, 30s TTL); mode="sample" requires handle and returns up to limit substep frames after sinceSequence; mode="stop" releases handle.',
+    inputSchema: {
+      mode: z.enum(["start", "sample", "stop"]).describe("Trace action: start a lease for uuid, sample captured native substep frames for handle, or stop handle."),
+      ...boundedDimensionOpt,
+      uuid: z.string().uuid().optional().describe('SubLevel UUID (required when mode="start").'),
+      handle: z.string().length(43).optional().describe('43-character trace handle returned by mode="start" (required when mode="sample" or mode="stop").'),
+      sinceSequence: z
+        .number()
+        .int()
+        .min(0)
+        .max(Number.MAX_SAFE_INTEGER)
+        .optional()
+        .describe('Return samples with sequence strictly greater than this cursor (mode="sample", default 0).'),
+      limit: z
+        .number()
+        .int()
+        .min(1)
+        .max(200)
+        .optional()
+        .describe('Maximum substep samples to return per call (mode="sample", 1..200, default 100).'),
     },
     annotations: READ,
     untrusted: true,

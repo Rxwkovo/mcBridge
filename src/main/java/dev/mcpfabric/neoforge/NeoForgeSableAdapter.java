@@ -1,0 +1,830 @@
+package dev.mcpfabric.neoforge;
+
+//? if <1.21.2 {
+/*import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonNull;
+import com.google.gson.JsonObject;
+import dev.mcpfabric.McpFabric;
+import dev.mcpfabric.adapters.AeroAdapterProvider;
+import dev.mcpfabric.bridge.RpcException;
+import dev.mcpfabric.handlers.support.Levels;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
+import java.lang.reflect.Field;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix3dc;
+import org.joml.Quaterniond;
+import org.joml.Quaterniondc;
+import org.joml.Vector3d;
+import org.joml.Vector3dc;
+import org.joml.Vector3fc;
+*///?}
+
+/**
+ * Read-only reflective adapter for Sable 2.0.4 and optional Create: Aeronautics / Simulated 1.3.3
+ * on NeoForge 1.21.1. Never mutates physics state, never enables individual force tracking, and
+ * fails closed when Sable is absent or unverified.
+ */
+//? if <1.21.2 {
+/*final class NeoForgeSableAdapter {
+	private static final int MAX_SUBLEVEL_PAGE = 64;
+	private static final int MAX_SAMPLE_POINTS = 16;
+	private static final int MAX_CATALOG_BLOCKS = 64;
+	private static final int MAX_POINT_FORCES = 64;
+
+	private static final String PKG_SABLE = "dev.ryanhcode.sable.";
+	private static final String PKG_AERO = "dev.eriksonn.aeronautics.";
+
+	private NeoForgeSableAdapter() {}
+
+	static JsonObject unavailability(String status, String message) {
+		JsonObject out = new JsonObject();
+		out.addProperty("schemaVersion", 1);
+		out.addProperty("status", status);
+		out.addProperty("message", message);
+		out.add("environment", AeroAdapterProvider.describe(McpFabric.platform()));
+		return out;
+	}
+
+	static String checkGate() {
+		var platform = McpFabric.platform();
+		String status = AeroAdapterProvider.status(platform);
+		if (!"detected".equals(status)) return status;
+		return "ok";
+	}
+
+	static JsonObject readCatalog(ServerLevel level, List<String> blockIds) throws RpcException {
+		String gate = checkGate();
+		if (!"ok".equals(gate)) {
+			return unavailability(gate, "The native telemetry fixture requires NeoForge 21.1.248, Sable 2.0.4, Create 6.0.10, Companion 1.6.0, and Aeronautics/Simulated 1.3.3.");
+		}
+		if (blockIds.size() > MAX_CATALOG_BLOCKS) {
+			throw RpcException.badRequest("At most " + MAX_CATALOG_BLOCKS + " blockIds may be queried per call.");
+		}
+		try {
+			JsonObject out = new JsonObject();
+			out.addProperty("schemaVersion", 1);
+			out.addProperty("status", "ok");
+			out.addProperty("dimension", Levels.dimensionId(level));
+			out.add("realClock", readClock(level));
+			out.add("dimensionPhysics", readDimensionPhysics(level));
+			out.add("addonConfigs", readAddonConfigs());
+			if (!blockIds.isEmpty()) {
+				out.add("blocks", readBlockProperties(level, blockIds));
+			}
+			return out;
+		} catch (ReflectiveOperationException | LinkageError | RuntimeException e) {
+			return unavailability("adapter_unavailable", "Sable catalog reflection failed: " + e.getClass().getSimpleName());
+		}
+	}
+
+	static JsonObject listSubLevels(ServerLevel level, int offset, int limit) throws RpcException {
+		String gate = checkGate();
+		if (!"ok".equals(gate)) {
+			return unavailability(gate, "The native telemetry fixture requires NeoForge 21.1.248, Sable 2.0.4, Create 6.0.10, Companion 1.6.0, and Aeronautics/Simulated 1.3.3.");
+		}
+		if (offset < 0 || limit < 1 || limit > MAX_SUBLEVEL_PAGE) {
+			throw RpcException.badRequest("offset must be >= 0 and limit must be 1.." + MAX_SUBLEVEL_PAGE + ".");
+		}
+		try {
+			Object container = getSubLevelContainer(level);
+			Object physicsSystem = getPhysicsSystem(level);
+			JsonObject out = new JsonObject();
+			out.addProperty("schemaVersion", 1);
+			out.addProperty("status", "ok");
+			out.addProperty("dimension", Levels.dimensionId(level));
+			out.add("realClock", readClock(level, physicsSystem));
+			if (container == null) {
+				out.addProperty("totalCount", 0);
+				out.add("subLevels", new JsonArray());
+				return out;
+			}
+			List<?> all = new ArrayList<>((Collection<?>) container.getClass().getMethod("getAllSubLevels").invoke(container));
+			out.addProperty("totalCount", all.size());
+			out.addProperty("offset", offset);
+			out.addProperty("limit", limit);
+			JsonArray items = new JsonArray();
+			int end = Math.min(all.size(), offset + limit);
+			for (int i = offset; i < end; i++) {
+				items.add(serializeSubLevelSummary(all.get(i), physicsSystem, level));
+			}
+			out.add("subLevels", items);
+			if (end < all.size()) out.addProperty("nextOffset", end);
+			return out;
+		} catch (ReflectiveOperationException | LinkageError | RuntimeException e) {
+			return unavailability("adapter_unavailable", "Sable sublevel listing failed: " + e.getClass().getSimpleName());
+		}
+	}
+
+	static JsonObject readSubLevelState(ServerLevel level, UUID uuid, List<double[]> samplePoints) throws RpcException {
+		String gate = checkGate();
+		if (!"ok".equals(gate)) {
+			return unavailability(gate, "The native telemetry fixture requires NeoForge 21.1.248, Sable 2.0.4, Create 6.0.10, Companion 1.6.0, and Aeronautics/Simulated 1.3.3.");
+		}
+		if (samplePoints.size() > MAX_SAMPLE_POINTS) {
+			throw RpcException.badRequest("At most " + MAX_SAMPLE_POINTS + " samplePoints may be queried per call.");
+		}
+		try {
+			Object subLevel = findSubLevel(level, uuid);
+			if (subLevel == null) {
+				throw RpcException.notFound("Sub-level not found in dimension " + Levels.dimensionId(level) + ".");
+			}
+			Object physicsSystem = getPhysicsSystem(level);
+			return serializeFullSubLevelState(level, subLevel, physicsSystem, samplePoints);
+		} catch (RpcException e) {
+			throw e;
+		} catch (ReflectiveOperationException | LinkageError | RuntimeException e) {
+			return unavailability("adapter_unavailable", "Sable sublevel inspection failed: " + e.getClass().getSimpleName());
+		}
+	}
+
+	static JsonObject sampleSubLevelForTrace(ServerLevel level, UUID uuid, double substepDtSeconds,
+			int substepIndex, String clockSource) throws ReflectiveOperationException {
+		Object subLevel = findSubLevel(level, uuid);
+		if (subLevel == null) return null;
+		Object physicsSystem = getPhysicsSystem(level);
+		JsonObject out = new JsonObject();
+		out.addProperty("gameTime", level.getGameTime());
+		out.addProperty("nanoTime", System.nanoTime());
+		out.addProperty("clockSource", clockSource);
+		if (substepIndex >= 0) out.addProperty("substepIndex", substepIndex);
+		out.addProperty("substepDtSeconds", substepDtSeconds);
+		boolean paused = isPhysicsPaused(physicsSystem);
+		out.addProperty("physicsPaused", paused);
+		out.addProperty("removed", (Boolean) invoke0(subLevel, "isRemoved"));
+
+		Object pose = invoke0(subLevel, "logicalPose");
+		out.add("logicalPose", serializePose(pose));
+		Object handle = getPhysicsHandle(physicsSystem, subLevel);
+		Vector3d worldLin = handleVelocity(handle, "getLinearVelocity");
+		Vector3d worldAng = handleVelocity(handle, "getAngularVelocity");
+		out.add("rigidBodyWorldLinear", vecJson(worldLin));
+		out.add("rigidBodyWorldAngular", vecJson(worldAng));
+
+		Object massData = invoke0(subLevel, "getMassTracker");
+		out.add("massSummary", serializeMassSummary(massData));
+		out.add("queuedForceGroups", serializeForceGroups(subLevel, substepDtSeconds, paused, false));
+		return out;
+	}
+
+	static JsonObject readClock(ServerLevel level) throws ReflectiveOperationException {
+		return readClock(level, getPhysicsSystem(level));
+	}
+
+	static JsonObject readClock(ServerLevel level, Object physicsSystem) throws ReflectiveOperationException {
+		JsonObject clock = new JsonObject();
+		clock.addProperty("gameTime", level.getGameTime());
+		clock.addProperty("tickDtSeconds", 0.05);
+		int substeps = readSubstepsPerTick(physicsSystem);
+		clock.addProperty("substepsPerTick", substeps);
+		clock.addProperty("substepDtSeconds", 0.05 / substeps);
+		clock.addProperty("physicsPaused", isPhysicsPaused(physicsSystem));
+		return clock;
+	}
+
+	static int readSubstepsPerTick(Object physicsSystem) {
+		if (physicsSystem == null) return 2;
+		try {
+			Object cfg = invoke0(physicsSystem, "getConfig");
+			if (cfg != null) {
+				Field f = cfg.getClass().getField("substepsPerTick");
+				int v = f.getInt(cfg);
+				if (v >= 1 && v <= 64) return v;
+			}
+		} catch (ReflectiveOperationException ignored) {
+		}
+		return 2;
+	}
+
+	static boolean isPhysicsPaused(Object physicsSystem) {
+		if (physicsSystem == null) return false;
+		try {
+			Object val = invoke0(physicsSystem, "getPaused");
+			return val instanceof Boolean b && b;
+		} catch (ReflectiveOperationException e) {
+			return false;
+		}
+	}
+
+	static UUID subLevelUuid(Object subLevel) throws ReflectiveOperationException {
+		return (UUID) invoke0(subLevel, "getUniqueId");
+	}
+
+	static Object findSubLevel(ServerLevel level, UUID uuid) throws ReflectiveOperationException {
+		Object container = getSubLevelContainer(level);
+		if (container == null) return null;
+		Collection<?> all = (Collection<?>) container.getClass().getMethod("getAllSubLevels").invoke(container);
+		for (Object sub : all) {
+			if (uuid.equals(subLevelUuid(sub))) return sub;
+		}
+		return null;
+	}
+
+	private static Object getSubLevelContainer(ServerLevel level) throws ReflectiveOperationException {
+		Class<?> holder = Class.forName(PKG_SABLE + "api.sublevel.SubLevelContainer");
+		Class<?> serverContainer = Class.forName(PKG_SABLE + "api.sublevel.ServerSubLevelContainer");
+		// Reflection's method enumeration also resolves the client-only overload on a dedicated server.
+		var getter = MethodHandles.publicLookup().findStatic(holder, "getContainer",
+				MethodType.methodType(serverContainer, ServerLevel.class));
+		try {
+			return getter.invoke(level);
+		} catch (RuntimeException | Error e) {
+			throw e;
+		} catch (Throwable e) {
+			throw new InvocationTargetException(e);
+		}
+	}
+
+	private static Object getPhysicsSystem(ServerLevel level) throws ReflectiveOperationException {
+		Class<?> sysClass = Class.forName(PKG_SABLE + "sublevel.system.SubLevelPhysicsSystem");
+		return sysClass.getMethod("get", Level.class).invoke(null, level);
+	}
+
+	private static Object getPhysicsHandle(Object physicsSystem, Object subLevel) throws ReflectiveOperationException {
+		if (physicsSystem == null || subLevel == null) return null;
+		Class<?> subClass = Class.forName(PKG_SABLE + "sublevel.ServerSubLevel");
+		return physicsSystem.getClass().getMethod("getPhysicsHandle", subClass).invoke(physicsSystem, subLevel);
+	}
+
+	private static JsonObject serializeSubLevelSummary(Object subLevel, Object physicsSystem, ServerLevel level)
+			throws ReflectiveOperationException {
+		JsonObject out = new JsonObject();
+		out.addProperty("uuid", String.valueOf(subLevelUuid(subLevel)));
+		Object name = invoke0(subLevel, "getName");
+		out.add("name", name == null ? JsonNull.INSTANCE : new com.google.gson.JsonPrimitive(String.valueOf(name)));
+		out.addProperty("runtimeId", ((Number) invoke0(subLevel, "getRuntimeId")).intValue());
+		out.addProperty("removed", (Boolean) invoke0(subLevel, "isRemoved"));
+		out.add("logicalPose", serializePose(invoke0(subLevel, "logicalPose")));
+		out.add("lastPose", serializePose(invoke0(subLevel, "lastPose")));
+
+		Object handle = getPhysicsHandle(physicsSystem, subLevel);
+		out.add("rigidBodyWorldLinear", vecJson(handleVelocity(handle, "getLinearVelocity")));
+		out.add("rigidBodyWorldAngular", vecJson(handleVelocity(handle, "getAngularVelocity")));
+		out.add("sableTickCachedLinear", vecJson(readVectorField(subLevel, "latestLinearVelocity")));
+		out.add("sableTickCachedAngular", vecJson(readVectorField(subLevel, "latestAngularVelocity")));
+		out.add("massSummary", serializeMassSummary(invoke0(subLevel, "getMassTracker")));
+		out.add("plotBounds", serializePlotBounds(subLevel));
+		out.add("atmosphereAtCoM", readAtmosphereAtPose(level, invoke0(subLevel, "logicalPose")));
+		return out;
+	}
+
+	private static JsonObject serializeFullSubLevelState(ServerLevel level, Object subLevel, Object physicsSystem,
+			List<double[]> samplePoints) throws ReflectiveOperationException {
+		JsonObject out = new JsonObject();
+		out.addProperty("schemaVersion", 1);
+		out.addProperty("status", "ok");
+		out.addProperty("dimension", Levels.dimensionId(level));
+		out.addProperty("uuid", String.valueOf(subLevelUuid(subLevel)));
+		Object name = invoke0(subLevel, "getName");
+		out.add("name", name == null ? JsonNull.INSTANCE : new com.google.gson.JsonPrimitive(String.valueOf(name)));
+		out.addProperty("runtimeId", ((Number) invoke0(subLevel, "getRuntimeId")).intValue());
+		out.addProperty("removed", (Boolean) invoke0(subLevel, "isRemoved"));
+		out.addProperty("trackingIndividualQueuedForces", (Boolean) invoke0(subLevel, "isTrackingIndividualQueuedForces"));
+
+		int substeps = readSubstepsPerTick(physicsSystem);
+		double substepDt = 0.05 / substeps;
+		boolean paused = isPhysicsPaused(physicsSystem);
+		out.add("realClock", readClock(level, physicsSystem));
+
+		Object pose = invoke0(subLevel, "logicalPose");
+		out.add("logicalPose", serializePose(pose));
+		out.add("lastPose", serializePose(invoke0(subLevel, "lastPose")));
+		out.add("worldBoundingBox", serializeDoubleBounds(invoke0(subLevel, "boundingBox")));
+		out.add("plotBounds", serializePlotBounds(subLevel));
+
+		Object handle = getPhysicsHandle(physicsSystem, subLevel);
+		Vector3d worldLin = handleVelocity(handle, "getLinearVelocity");
+		Vector3d worldAng = handleVelocity(handle, "getAngularVelocity");
+		Vector3d plotAng = null;
+		if (worldAng != null && pose != null && invoke0(pose, "orientation") instanceof Quaterniondc q) {
+			plotAng = new Vector3d(worldAng);
+			new Quaterniond(q).conjugate().transform(plotAng);
+		}
+		JsonObject velocities = new JsonObject();
+		velocities.add("rigidBodyWorldLinear", vecJson(worldLin));
+		velocities.add("rigidBodyWorldAngular", vecJson(worldAng));
+		velocities.add("rigidBodyPlotAngular", vecJson(plotAng));
+		velocities.add("sableTickCachedLinear", vecJson(readVectorField(subLevel, "latestLinearVelocity")));
+		velocities.add("sableTickCachedAngular", vecJson(readVectorField(subLevel, "latestAngularVelocity")));
+		velocities.addProperty("velocityNote",
+				"rigidBodyWorld* comes directly from Rapier RigidBodyHandle in m/s and rad/s; "
+						+ "sableTickCached* is Sable's tick-end finite-difference cache.");
+		out.add("velocities", velocities);
+
+		if (!samplePoints.isEmpty()) {
+			out.add("samplePointVelocities", samplePointVelocities(level, subLevel, pose, samplePoints));
+		}
+
+		out.add("atmosphereAtCoM", readAtmosphereAtPose(level, pose));
+		out.add("mass", serializeFullMass(invoke0(subLevel, "getMassTracker")));
+		out.add("selfMass", serializeFullMass(invoke0(subLevel, "getSelfMassTracker")));
+
+		Object plot = invoke0(subLevel, "getPlot");
+		if (plot != null) {
+			Object contraptions = invoke0(plot, "getContraptions");
+			out.addProperty("attachedContraptionCount", contraptions instanceof Collection<?> c ? c.size() : 0);
+		}
+
+		out.add("queuedForceGroups", serializeForceGroups(subLevel, substepDt, paused, true));
+		out.add("balloons", readBalloonsForSubLevel(level, subLevel));
+		return out;
+	}
+
+	private static JsonArray samplePointVelocities(ServerLevel level, Object subLevel, Object pose,
+			List<double[]> samplePoints) throws ReflectiveOperationException {
+		Class<?> sableClass = Class.forName(PKG_SABLE + "Sable");
+		Object helper = sableClass.getField("HELPER").get(null);
+		Class<?> accessClass = Class.forName(PKG_SABLE + "companion.SubLevelAccess");
+		Method getVel = helper.getClass().getMethod("getVelocity", Level.class, accessClass, Vector3dc.class, Vector3d.class);
+		Method transformPos = pose == null ? null : pose.getClass().getMethod("transformPosition", Vector3dc.class, Vector3d.class);
+
+		JsonArray arr = new JsonArray();
+		for (double[] pt : samplePoints) {
+			Vector3d plotPt = new Vector3d(pt[0], pt[1], pt[2]);
+			Vector3d worldVel = (Vector3d) getVel.invoke(helper, level, subLevel, plotPt, new Vector3d());
+			Vector3d worldPt = transformPos == null ? null : (Vector3d) transformPos.invoke(pose, plotPt, new Vector3d());
+			JsonObject row = new JsonObject();
+			row.add("plotPoint", vecJson(plotPt));
+			row.add("worldPoint", vecJson(worldPt));
+			row.add("worldVelocity", vecJson(worldVel));
+			arr.add(row);
+		}
+		return arr;
+	}
+
+	private static JsonObject readDimensionPhysics(ServerLevel level) throws ReflectiveOperationException {
+		Class<?> dataClass = Class.forName(PKG_SABLE + "physics.config.dimension_physics.DimensionPhysicsData");
+		Object active = dataClass.getMethod("of", Level.class).invoke(null, level);
+		Object fallback = dataClass.getMethod("getDefault", Level.class).invoke(null, level);
+		Vector3dc gravity = (Vector3dc) dataClass.getMethod("getGravity", Level.class).invoke(null, level);
+		double universalDrag = ((Number) dataClass.getMethod("getUniversalDrag", ServerLevel.class).invoke(null, level)).doubleValue();
+		Vector3fc magNorth = (Vector3fc) dataClass.getMethod("getMagneticNorth", Level.class).invoke(null, level);
+
+		double basePressure = resolveOptionalDouble(invoke0(active, "basePressure"), invoke0(fallback, "basePressure"));
+		Object curve = resolveOptionalObj(invoke0(active, "pressureFunction"), invoke0(fallback, "pressureFunction"));
+		boolean ignoreChunks = (Boolean) invoke0(active, "ignoreChunks");
+		int priority = ((Number) invoke0(active, "priority")).intValue();
+
+		JsonObject out = new JsonObject();
+		out.addProperty("priority", priority);
+		out.addProperty("ignoreChunks", ignoreChunks);
+		out.addProperty("universalDrag", universalDrag);
+		out.add("baseGravity", vecJson(gravity));
+		out.addProperty("basePressure", basePressure);
+		if (magNorth != null) {
+			JsonArray m = new JsonArray();
+			m.add(magNorth.x());
+			m.add(magNorth.y());
+			m.add(magNorth.z());
+			out.add("magneticNorth", m);
+		}
+		JsonArray knots = new JsonArray();
+		if (curve != null && invoke0(curve, "getPoints") instanceof List<?> points) {
+			for (Object pt : points) {
+				JsonObject k = new JsonObject();
+				k.addProperty("altitude", ((Number) invoke0(pt, "altitude")).doubleValue());
+				k.addProperty("value", ((Number) invoke0(pt, "value")).doubleValue());
+				k.addProperty("slope", ((Number) invoke0(pt, "slope")).doubleValue());
+				knots.add(k);
+			}
+		}
+		out.add("pressureCurveKnots", knots);
+		out.addProperty("pressureCurveSemantics", "piecewise_cubic_hermite_clamped_endpoints");
+		return out;
+	}
+
+	private static JsonObject readAtmosphereAtPose(ServerLevel level, Object pose) throws ReflectiveOperationException {
+		JsonObject out = new JsonObject();
+		if (pose == null || !(invoke0(pose, "position") instanceof Vector3dc pos)) {
+			out.addProperty("status", "unavailable");
+			return out;
+		}
+		Class<?> dataClass = Class.forName(PKG_SABLE + "physics.config.dimension_physics.DimensionPhysicsData");
+		double pressure = ((Number) dataClass.getMethod("getAirPressure", Level.class, Vector3dc.class).invoke(null, level, pos)).doubleValue();
+		Vector3dc gravity = (Vector3dc) dataClass.getMethod("getGravity", Level.class, Vector3dc.class).invoke(null, level, pos);
+		out.addProperty("airPressure", pressure);
+		out.add("gravity", vecJson(gravity));
+		return out;
+	}
+
+	private static JsonArray readBlockProperties(ServerLevel level, List<String> blockIds) throws RpcException, ReflectiveOperationException {
+		Class<?> helperClass = Class.forName(PKG_SABLE + "physics.config.block_properties.PhysicsBlockPropertyHelper");
+		Class<?> liftClass = Class.forName(PKG_SABLE + "api.block.BlockSubLevelLiftProvider");
+		Method getMass = helperClass.getMethod("getMass", BlockGetter.class, BlockPos.class, BlockState.class);
+		Method getInertia = helperClass.getMethod("getInertia", BlockGetter.class, BlockPos.class, BlockState.class);
+		Method getVolume = helperClass.getMethod("getVolume", BlockState.class);
+		Method getFriction = helperClass.getMethod("getFriction", BlockState.class);
+		Method getRestitution = helperClass.getMethod("getRestitution", BlockState.class);
+		Method getFloatingScale = helperClass.getMethod("getFloatingScale", BlockState.class);
+		Method getFloatingMaterial = helperClass.getMethod("getFloatingMaterial", BlockState.class);
+
+		JsonArray out = new JsonArray();
+		for (String rawId : blockIds) {
+			ResourceLocation id = ResourceLocation.tryParse(rawId);
+			if (id == null) throw RpcException.badRequest("Invalid block ID: " + rawId);
+			Optional<Block> opt = BuiltInRegistries.BLOCK.getOptional(id);
+			JsonObject row = new JsonObject();
+			row.addProperty("blockId", id.toString());
+			if (opt.isEmpty()) {
+				row.addProperty("status", "not_found");
+				out.add(row);
+				continue;
+			}
+			Block block = opt.get();
+			BlockState state = block.defaultBlockState();
+			row.addProperty("status", "ok");
+			row.addProperty("mass", ((Number) getMass.invoke(null, level, BlockPos.ZERO, state)).doubleValue());
+			Object inertia = getInertia.invoke(null, level, BlockPos.ZERO, state);
+			if (inertia instanceof Vec3 v) {
+				JsonArray arr = new JsonArray();
+				arr.add(v.x);
+				arr.add(v.y);
+				arr.add(v.z);
+				row.add("inertiaDiagonal", arr);
+			} else {
+				row.add("inertiaDiagonal", JsonNull.INSTANCE);
+			}
+			row.addProperty("volume", ((Number) getVolume.invoke(null, state)).doubleValue());
+			row.addProperty("friction", ((Number) getFriction.invoke(null, state)).doubleValue());
+			row.addProperty("restitution", ((Number) getRestitution.invoke(null, state)).doubleValue());
+			row.addProperty("floatingScale", ((Number) getFloatingScale.invoke(null, state)).doubleValue());
+			Object mat = getFloatingMaterial.invoke(null, state);
+			if (mat != null) {
+				JsonObject fm = new JsonObject();
+				fm.addProperty("preventSelfLift", (Boolean) invoke0(mat, "preventSelfLift"));
+				fm.addProperty("scaleWithPressure", (Boolean) invoke0(mat, "scaleWithPressure"));
+				fm.addProperty("scaleWithGravity", (Boolean) invoke0(mat, "scaleWithGravity"));
+				fm.addProperty("liftStrength", ((Number) invoke0(mat, "liftStrength")).doubleValue());
+				fm.addProperty("transitionSpeed", ((Number) invoke0(mat, "transitionSpeed")).doubleValue());
+				fm.addProperty("slowVerticalFriction", ((Number) invoke0(mat, "slowVerticalFriction")).doubleValue());
+				fm.addProperty("fastVerticalFriction", ((Number) invoke0(mat, "fastVerticalFriction")).doubleValue());
+				fm.addProperty("slowHorizontalFriction", ((Number) invoke0(mat, "slowHorizontalFriction")).doubleValue());
+				fm.addProperty("fastHorizontalFriction", ((Number) invoke0(mat, "fastHorizontalFriction")).doubleValue());
+				row.add("floatingMaterial", fm);
+			}
+			if (liftClass.isInstance(block)) {
+				JsonObject lift = new JsonObject();
+				lift.addProperty("parallelDragScalar", ((Number) liftClass.getMethod("sable$getParallelDragScalar").invoke(block)).doubleValue());
+				lift.addProperty("directionlessDragScalar", ((Number) liftClass.getMethod("sable$getDirectionlessDragScalar").invoke(block)).doubleValue());
+				lift.addProperty("liftScalar", ((Number) liftClass.getMethod("sable$getLiftScalar").invoke(block)).doubleValue());
+				Direction normal = (Direction) liftClass.getMethod("sable$getNormal", BlockState.class).invoke(block, state);
+				lift.addProperty("defaultNormal", normal.getName());
+				row.add("liftProvider", lift);
+			}
+			out.add(row);
+		}
+		return out;
+	}
+
+	private static JsonObject readAddonConfigs() {
+		JsonObject out = new JsonObject();
+		out.add("aeronautics", readAeroConfig());
+		out.add("simulated", readSimConfig());
+		return out;
+	}
+
+	private static JsonObject readAeroConfig() {
+		JsonObject out = new JsonObject();
+		try {
+			Class<?> cfgClass = Class.forName(PKG_AERO + "config.AeroConfig");
+			Object server = cfgClass.getMethod("server").invoke(null);
+			Object physics = server.getClass().getField("physics").get(server);
+			Object blocks = server.getClass().getField("blocks").get(server);
+			out.addProperty("status", "ok");
+			out.add("physics", readCatnipConfigFields(physics, List.of(
+					"mountedPotatoCannonMagnitude", "propellerBearingThrust", "propellerBearingAirflowMult",
+					"woodenPropellerThrust", "woodenPropellerAirflow", "andesitePropellerThrust",
+					"andesitePropellerAirflow", "smartPropellerThrust", "smartPropellerAirflow",
+					"hotAirStrength", "steamStrength")));
+			out.add("blocks", readCatnipConfigFields(blocks, List.of(
+					"breakBlocksOnCrystallize", "hotAirBurnerMaxHotAir", "hotAirBurnerMaxRange",
+					"steamVentMaxHotAir", "steamVentMaxRange")));
+		} catch (ReflectiveOperationException | LinkageError | RuntimeException e) {
+			out.addProperty("status", "unavailable");
+		}
+		return out;
+	}
+
+	private static JsonObject readSimConfig() {
+		JsonObject out = new JsonObject();
+		try {
+			Class<?> svcClass = Class.forName("dev.simulated_team.simulated.service.SimConfigService");
+			Object svc = svcClass.getField("INSTANCE").get(null);
+			Object server = svcClass.getMethod("server").invoke(svc);
+			Object physics = server.getClass().getField("physics").get(server);
+			Object blocks = server.getClass().getField("blocks").get(server);
+			Object assembly = server.getClass().getField("assembly").get(server);
+			out.addProperty("status", "ok");
+			out.add("physics", readCatnipConfigFields(physics, List.of("swivelBearingStiffness", "swivelBearingDamping", "swivelBearingFriction")));
+			out.add("blocks", readCatnipConfigFields(blocks, List.of("maxSwivelBearingSpeed")));
+			out.add("assembly", readCatnipConfigFields(assembly, List.of("disassemblyDegreeTolerance", "disassemblyMaxVelocity", "disassemblyMaxAngularVelocity", "disallowMidAirDisassembly")));
+		} catch (ReflectiveOperationException | LinkageError | RuntimeException e) {
+			out.addProperty("status", "unavailable");
+		}
+		return out;
+	}
+
+	private static JsonObject readCatnipConfigFields(Object holder, List<String> names) {
+		JsonObject out = new JsonObject();
+		if (holder == null) return out;
+		for (String name : names) {
+			try {
+				Object valObj = holder.getClass().getField(name).get(holder);
+				if (valObj != null) {
+					Object v = valObj.getClass().getMethod("get").invoke(valObj);
+					if (v instanceof Number n) out.addProperty(name, n);
+					else if (v instanceof Boolean b) out.addProperty(name, b);
+					else if (v != null) out.addProperty(name, String.valueOf(v));
+				}
+			} catch (ReflectiveOperationException | RuntimeException ignored) {
+			}
+		}
+		return out;
+	}
+
+	private static JsonObject readBalloonsForSubLevel(ServerLevel level, Object subLevel) {
+		JsonObject out = new JsonObject();
+		try {
+			Class<?> mapClass = Class.forName(PKG_AERO + "content.blocks.hot_air.balloon.map.BalloonMap");
+			Object worldAttached = mapClass.getField("MAP").get(null);
+			Object map = worldAttached.getClass().getMethod("get", net.minecraft.world.level.LevelAccessor.class).invoke(worldAttached, level);
+			Iterable<?> balloons = (Iterable<?>) map.getClass().getMethod("getBalloons").invoke(map);
+			Class<?> serverBalloonClass = Class.forName(PKG_AERO + "content.blocks.hot_air.balloon.ServerBalloon");
+			Object plot = invoke0(subLevel, "getPlot");
+			Method plotContains = plot == null ? null : plot.getClass().getMethod("contains", int.class, int.class);
+
+			JsonArray rows = new JsonArray();
+			for (Object b : balloons) {
+				if (!serverBalloonClass.isInstance(b)) continue;
+				BlockPos controllerPos = (BlockPos) invoke0(b, "getControllerPos");
+				if (controllerPos == null || plotContains == null) continue;
+				boolean onSubLevel = (Boolean) plotContains.invoke(plot, controllerPos.getX(), controllerPos.getZ());
+				if (!onSubLevel) continue;
+				JsonObject row = new JsonObject();
+				row.addProperty("capacity", ((Number) invoke0(b, "getCapacity")).intValue());
+				row.addProperty("totalFilledVolume", ((Number) invoke0(b, "getTotalFilledVolume")).doubleValue());
+				row.addProperty("totalTargetVolume", ((Number) invoke0(b, "getTotalTargetVolume")).doubleValue());
+				row.addProperty("totalVolumeChangePerTick", ((Number) invoke0(b, "getTotalVolumeChange")).doubleValue());
+				row.addProperty("totalLift", ((Number) invoke0(b, "getTotalLift")).doubleValue());
+				row.addProperty("valid", (Boolean) invoke0(b, "isValid"));
+				if (invoke0(b, "getCenter") instanceof Vec3 c) {
+					JsonArray center = new JsonArray();
+					center.add(c.x);
+					center.add(c.y);
+					center.add(c.z);
+					row.add("plotCenter", center);
+				}
+				rows.add(row);
+			}
+			out.addProperty("status", "ok");
+			out.add("items", rows);
+		} catch (ReflectiveOperationException | LinkageError | RuntimeException e) {
+			out.addProperty("status", "unavailable");
+		}
+		return out;
+	}
+
+	private static JsonObject serializeForceGroups(Object subLevel, double substepDtSeconds, boolean paused,
+			boolean includePoints) throws ReflectiveOperationException {
+		JsonObject out = new JsonObject();
+		out.addProperty("snapshotScope", "last_stepped_substep_queued_groups_only");
+		out.addProperty("staleWarning", paused);
+		JsonArray excluded = new JsonArray();
+		excluded.add("BlockSubLevelLiftProvider(LIFT,DRAG -> direct impulse)");
+		excluded.add("FloatingBlockController(DRAG,LEVITATION -> direct impulse)");
+		excluded.add("ReactionWheelManager(private ForceTotal)");
+		excluded.add("MountedPotatoCannon(direct applyImpulseAtPoint)");
+		excluded.add("RapierGravity_and_UniversalDrag(internal Rapier integration)");
+		out.add("excludesDirectImpulsePaths", excluded);
+
+		Object groupsObj = invoke0(subLevel, "getQueuedForceGroups");
+		JsonArray groups = new JsonArray();
+		Vector3d sumLastForce = new Vector3d();
+		Vector3d sumLastTorque = new Vector3d();
+		if (groupsObj instanceof Map<?, ?> map) {
+			for (Map.Entry<?, ?> entry : map.entrySet()) {
+				Object qg = entry.getValue();
+				Object ft = invoke0(qg, "getForceTotal");
+				if (ft == null) continue;
+				Vector3dc liveForce = asVec3(invoke0(ft, "getLocalForce"));
+				Vector3dc liveTorque = asVec3(invoke0(ft, "getLocalTorque"));
+				Vector3dc lastForce = asVec3(readPrivateField(ft, "lastLocalForce"));
+				Vector3dc lastTorque = asVec3(readPrivateField(ft, "lastLocalTorque"));
+
+				JsonObject g = new JsonObject();
+				g.addProperty("group", forceGroupName(entry.getKey()));
+				g.add("liveForceImpulse", vecJson(liveForce));
+				g.add("liveTorqueImpulse", vecJson(liveTorque));
+				g.add("lastLocalForceImpulse", vecJson(lastForce));
+				g.add("lastLocalTorqueImpulse", vecJson(lastTorque));
+				if (lastForce != null && substepDtSeconds > 0) {
+					g.add("substepMeanForceN", vecJson(new Vector3d(lastForce).div(substepDtSeconds)));
+				}
+				if (lastTorque != null && substepDtSeconds > 0) {
+					g.add("substepMeanTorqueNm", vecJson(new Vector3d(lastTorque).div(substepDtSeconds)));
+				}
+				if (lastForce != null) sumLastForce.add(lastForce);
+				if (lastTorque != null) sumLastTorque.add(lastTorque);
+
+				Object ptsObj = invoke0(qg, "getRecordedPointForces");
+				int count = ptsObj instanceof List<?> l ? l.size() : 0;
+				g.addProperty("recordedPointForcesCount", count);
+				if (includePoints && ptsObj instanceof List<?> l) {
+					JsonArray pts = new JsonArray();
+					int cap = Math.min(MAX_POINT_FORCES, l.size());
+					for (int i = 0; i < cap; i++) {
+						Object pf = l.get(i);
+						JsonObject p = new JsonObject();
+						p.add("point", vecJson(asVec3(invoke0(pf, "point"))));
+						p.add("impulse", vecJson(asVec3(invoke0(pf, "force"))));
+						pts.add(p);
+					}
+					g.add("recordedPointForces", pts);
+					if (l.size() > cap) g.addProperty("recordedPointForcesTruncated", true);
+				}
+				groups.add(g);
+			}
+		}
+		out.add("groups", groups);
+		out.add("sumLastLocalForceImpulse", vecJson(sumLastForce));
+		out.add("sumLastLocalTorqueImpulse", vecJson(sumLastTorque));
+		return out;
+	}
+
+	private static String forceGroupName(Object group) {
+		if (group == null) return "unknown";
+		try {
+			Object name = invoke0(group, "name");
+			if (name != null) {
+				Object s = invoke0(name, "getString");
+				if (s != null) return String.valueOf(s);
+			}
+		} catch (ReflectiveOperationException ignored) {
+		}
+		return String.valueOf(group);
+	}
+
+	private static JsonObject serializePose(Object pose) throws ReflectiveOperationException {
+		if (pose == null) return null;
+		JsonObject o = new JsonObject();
+		o.add("position", vecJson(asVec3(invoke0(pose, "position"))));
+		o.add("orientation", quatJson(invoke0(pose, "orientation")));
+		o.add("scale", vecJson(asVec3(invoke0(pose, "scale"))));
+		o.add("rotationPoint", vecJson(asVec3(invoke0(pose, "rotationPoint"))));
+		return o;
+	}
+
+	private static JsonObject serializeMassSummary(Object massData) throws ReflectiveOperationException {
+		if (massData == null) return null;
+		JsonObject o = new JsonObject();
+		o.addProperty("mass", ((Number) invoke0(massData, "getMass")).doubleValue());
+		o.addProperty("inverseMass", ((Number) invoke0(massData, "getInverseMass")).doubleValue());
+		o.add("centerOfMass", vecJson(asVec3(invoke0(massData, "getCenterOfMass"))));
+		return o;
+	}
+
+	private static JsonObject serializeFullMass(Object massData) throws ReflectiveOperationException {
+		JsonObject o = serializeMassSummary(massData);
+		if (o == null) return null;
+		o.add("inertiaTensorRowMajor", mat3Json(invoke0(massData, "getInertiaTensor")));
+		o.add("inverseInertiaTensorRowMajor", mat3Json(invoke0(massData, "getInverseInertiaTensor")));
+		return o;
+	}
+
+	private static JsonObject serializePlotBounds(Object subLevel) throws ReflectiveOperationException {
+		Object plot = invoke0(subLevel, "getPlot");
+		if (plot == null) return null;
+		Object box = invoke0(plot, "getBoundingBox");
+		if (box == null) return null;
+		JsonObject o = new JsonObject();
+		o.addProperty("minX", ((Number) invoke0(box, "minX")).intValue());
+		o.addProperty("minY", ((Number) invoke0(box, "minY")).intValue());
+		o.addProperty("minZ", ((Number) invoke0(box, "minZ")).intValue());
+		o.addProperty("maxX", ((Number) invoke0(box, "maxX")).intValue());
+		o.addProperty("maxY", ((Number) invoke0(box, "maxY")).intValue());
+		o.addProperty("maxZ", ((Number) invoke0(box, "maxZ")).intValue());
+		return o;
+	}
+
+	private static JsonObject serializeDoubleBounds(Object box) throws ReflectiveOperationException {
+		if (box == null) return null;
+		JsonObject o = new JsonObject();
+		o.addProperty("minX", ((Number) invoke0(box, "minX")).doubleValue());
+		o.addProperty("minY", ((Number) invoke0(box, "minY")).doubleValue());
+		o.addProperty("minZ", ((Number) invoke0(box, "minZ")).doubleValue());
+		o.addProperty("maxX", ((Number) invoke0(box, "maxX")).doubleValue());
+		o.addProperty("maxY", ((Number) invoke0(box, "maxY")).doubleValue());
+		o.addProperty("maxZ", ((Number) invoke0(box, "maxZ")).doubleValue());
+		return o;
+	}
+
+	private static Vector3d handleVelocity(Object handle, String method) {
+		if (handle == null) return null;
+		try {
+			Vector3d dest = new Vector3d();
+			handle.getClass().getMethod(method, Vector3d.class).invoke(handle, dest);
+			return dest;
+		} catch (ReflectiveOperationException e) {
+			return null;
+		}
+	}
+
+	private static Vector3dc readVectorField(Object target, String name) {
+		try {
+			return asVec3(target.getClass().getField(name).get(target));
+		} catch (ReflectiveOperationException e) {
+			return null;
+		}
+	}
+
+	private static Object readPrivateField(Object target, String name) {
+		if (target == null) return null;
+		try {
+			Field f = target.getClass().getDeclaredField(name);
+			if (!f.trySetAccessible()) return null;
+			return f.get(target);
+		} catch (ReflectiveOperationException | SecurityException e) {
+			return null;
+		}
+	}
+
+	private static Object invoke0(Object target, String name) throws ReflectiveOperationException {
+		if (target == null) return null;
+		return target.getClass().getMethod(name).invoke(target);
+	}
+
+	private static double resolveOptionalDouble(Object primary, Object fallback) {
+		if (primary instanceof Optional<?> o && o.isPresent() && o.get() instanceof Number n) return n.doubleValue();
+		if (fallback instanceof Optional<?> o && o.isPresent() && o.get() instanceof Number n) return n.doubleValue();
+		return Double.NaN;
+	}
+
+	private static Object resolveOptionalObj(Object primary, Object fallback) {
+		if (primary instanceof Optional<?> o && o.isPresent()) return o.get();
+		if (fallback instanceof Optional<?> o && o.isPresent()) return o.get();
+		return null;
+	}
+
+	private static Vector3dc asVec3(Object obj) {
+		return obj instanceof Vector3dc v ? v : null;
+	}
+
+	static JsonElement vecJson(Vector3dc v) {
+		if (v == null || !Double.isFinite(v.x()) || !Double.isFinite(v.y()) || !Double.isFinite(v.z())) {
+			return JsonNull.INSTANCE;
+		}
+		JsonArray a = new JsonArray();
+		a.add(v.x());
+		a.add(v.y());
+		a.add(v.z());
+		return a;
+	}
+
+	private static JsonElement quatJson(Object obj) {
+		if (!(obj instanceof Quaterniondc q)
+				|| !Double.isFinite(q.x()) || !Double.isFinite(q.y())
+				|| !Double.isFinite(q.z()) || !Double.isFinite(q.w())) {
+			return JsonNull.INSTANCE;
+		}
+		JsonObject o = new JsonObject();
+		o.addProperty("x", q.x());
+		o.addProperty("y", q.y());
+		o.addProperty("z", q.z());
+		o.addProperty("w", q.w());
+		return o;
+	}
+
+	private static JsonElement mat3Json(Object obj) {
+		if (!(obj instanceof Matrix3dc m)) return JsonNull.INSTANCE;
+		double[] vals = {
+				m.m00(), m.m10(), m.m20(),
+				m.m01(), m.m11(), m.m21(),
+				m.m02(), m.m12(), m.m22()
+		};
+		for (double v : vals) {
+			if (!Double.isFinite(v)) return JsonNull.INSTANCE;
+		}
+		JsonArray a = new JsonArray();
+		for (double v : vals) a.add(v);
+		return a;
+	}
+}
+*///?}

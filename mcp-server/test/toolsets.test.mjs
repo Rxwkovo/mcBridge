@@ -9,7 +9,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 
 // Runs against the compiled server: npm run build first (npm test does).
-import { TOOLS, EXPERIMENTAL_RECIPE_TOOLS } from "../dist/tools.js";
+import { TOOLS, EXPERIMENTAL_AERO_TOOLS, EXPERIMENTAL_RECIPE_TOOLS } from "../dist/tools.js";
 import { AGENT_TOOLS } from "../dist/agent/tools.js";
 import { SCRIPT_TOOLS } from "../dist/script/tools.js";
 import { DASHBOARD_TOOLS } from "../dist/dashboard/register.js";
@@ -37,7 +37,7 @@ test("parseToolsets: empty means all, info is always in, unknown names fail", ()
   assert.throws(() => parseToolsets("play,wrold"), /unknown tool set "wrold"/);
 });
 
-async function listTools(toolsets, experimentalRecipes = false) {
+async function listTools(toolsets, experimentalRecipes = false, extraEnv = {}) {
   const transport = new StdioClientTransport({
     command: process.execPath,
     args: [serverEntry],
@@ -48,6 +48,7 @@ async function listTools(toolsets, experimentalRecipes = false) {
       MCPFABRIC_TOOLSETS: toolsets,
       MCPFABRIC_DATA_DIR: mkdtempSync(join(tmpdir(), "mcpfabric-toolsets-")),
       MECHAGENT_EXPERIMENTAL_RECIPES: experimentalRecipes ? "true" : "false",
+      ...extraEnv,
     },
     stderr: "ignore",
   });
@@ -96,4 +97,17 @@ test("recipe intelligence requires explicit opt-in and respects the world tool g
   const hidden = await listTools("info", true);
   assert.ok(names.every(n => !hidden.includes(n)));
   assert.ok(EXPERIMENTAL_RECIPE_TOOLS.every(t => t.annotations.readOnlyHint));
+});
+
+test("aero telemetry requires explicit opt-in and respects the world and readonly tool groups", async () => {
+  const names = EXPERIMENTAL_AERO_TOOLS.map((t) => t.name);
+  const defaults = await listTools("world,readonly", false, { MECHAGENT_EXPERIMENTAL_AERO: "false" });
+  assert.ok(names.every((n) => !defaults.includes(n)));
+  const enabled = await listTools("world,readonly", false, { MECHAGENT_EXPERIMENTAL_AERO: "true" });
+  assert.ok(names.every((n) => enabled.includes(n)));
+  const hiddenInfo = await listTools("info", false, { MECHAGENT_EXPERIMENTAL_AERO: "true" });
+  assert.ok(names.every((n) => !hiddenInfo.includes(n)));
+  const hiddenPlay = await listTools("play", false, { MECHAGENT_EXPERIMENTAL_AERO: "true" });
+  assert.ok(names.every((n) => !hiddenPlay.includes(n)));
+  assert.ok(EXPERIMENTAL_AERO_TOOLS.every((t) => t.annotations.readOnlyHint && !t.annotations.destructiveHint && t.untrusted));
 });

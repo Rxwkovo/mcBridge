@@ -16,6 +16,12 @@ Use `inspect_machine_semantics` for a selected live recipe. `evaluate_production
 
 For cancellable graph queries, pass `mode: "start"` with the target and budgets. Use the returned job with `mode: "page"`, epoch, offset and limit; repeat pages read the same immutable result. `mode: "cancel"` releases the job. Jobs belong to the authenticated credential, expire after 60 seconds, and are discarded on reload or server shutdown. Obtain a fresh epoch and start a new job after reload. `mode: "inline"` remains a bounded single request; it does not create a persistent task.
 
+When `-Dmechagent.experimentalAeroTelemetry=true` and `MECHAGENT_EXPERIMENTAL_AERO=true` are enabled on NeoForge 1.21.1 (with `Sable 2.0.4`, `Create 6.0.10`, `Companion 1.6.0`, and `Aeronautics/Simulated 1.3.3` verified), the Node MCP server adds four read-only `world` tools wrapped as `untrusted` data:
+- `get_aero_catalog`: reads dimension physics, substep clock metadata, addon configs, and up to 64 `blockIds` (requires `enableVision` and `enableRegistryRead`).
+- `list_aero_sublevels`: pages live Sable sublevels (`offset` >= 0, `limit` 1..64) with untrusted sublevel names and summary kinematics.
+- `inspect_aero_sublevel_state`: inspects mass, local/world CoM, full 3x3 inertia, point velocity evaluations (`samplePoints` max 16), and queued force groups separately from direct impulses.
+- `trace_aero_sublevel`: opens a 30s owner-scoped lease (`mode: "start"` with `uuid`) attached strictly to native Sable post-substep events (never server ticks), pages up to 200 samples (`mode: "sample"` with 43-char `handle`, `sinceSequence`, `limit`), and releases with `mode: "stop"`. When Sable/addon gates fail or a trace lease expires, tools return structured unavailability statuses rather than fabricating physics state.
+
 The MCP server now includes an agent runtime on top of the bridge tools. The bridge tools are the
 agent's "body": move, mine, look. The runtime adds the state an autonomous Minecraft agent needs to
 work across many sessions:

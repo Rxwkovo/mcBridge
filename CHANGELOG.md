@@ -11,6 +11,7 @@ All notable changes to this project are documented here. The format is based on
 - Add opt-in v1.1-D native execution evidence, scoped item matching, mixer production and Depot delivery observations, and native sequence workpiece snapshots.
 - Add opt-in v1.1-E NeoForge provenance leases with audited native transfer records, local batch association, explicit origin ambiguity and bounded stock balances.
 - Extend experimental logistics with range-specific event gaps, explicit path legs, Belt funnel delivery and native tank receipts. Add independently gated Factory Planner v0 for evidence-constrained candidate plans.
+- Add v1.2 upstream technical review (`docs/research/v1.2-hydrogen-review.md`), Phase 1 sandbox write-primitive fixture/acceptance spec (`docs/research/v1.2-phase1-sandbox-fixtures-and-acceptance.md`), and NeoForge 1.21.1-only opt-in read-only Sable/Aeronautics telemetry (`experimental.aeroCatalog`, `experimental.aeroSublevels`, `experimental.aeroSublevelState`, `experimental.aeroTrace`, gated by `-Dmechagent.experimentalAeroTelemetry=true` and `AeroAdapterProvider` version verification).
 
 ## [1.0.0] - 2026-11-11
 

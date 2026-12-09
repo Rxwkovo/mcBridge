@@ -55,6 +55,7 @@ export const TOOL_PROFILES: Record<string, readonly string[]> = {
 /** The group of a bridge tool, from its RPC method. */
 export function groupOfMethod(method: string): string {
   if (method.startsWith("experimental.recipe") || method.startsWith("experimental.machineSemantics")
+    || method.startsWith("experimental.aero")
     || method === "experimental.productionEvaluate" || method === "experimental.executionEvidence"
     || method === "experimental.materialProvenance" || method === "experimental.factoryPlan") return "world";
   const group = METHOD_GROUPS[method.split(".")[0] ?? ""];
