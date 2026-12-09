@@ -61,8 +61,8 @@
     "createIntegration": "The exact main candidate passed the native recipe and meter-boundary smoke on Minecraft 1.21.1, NeoForge 21.1.248 and Create 6.0.10. Create capability is scoped to this tested combination."
   },
   "knownGaps": [
-    "Live in-game client/UI, approval prompt, pause-key, multi-world switch, container, tick-latency, and sustained overload checks listed in docs/release/v1.1.0-rc.2-remediation.md remain open.",
-    "Same-JVM in-world A/B switch and reconnect, graphical approvals and K-key takeover, and abnormal HTTP stream disconnect recovery on a real client remain unverified. The title-screen Fabric client plus Windows Rust Core stdio and HTTP smoke passed."
+    "Second Windows user ACL access, extended tick-latency and overload/recovery measurements, long-duration retention, and live inventory and construction edge cases are tracked in docs/release/v1.1.0-rc.2-remediation.md.",
+    "The graphical Fabric client test sampled the K pause gate on a client action and an ordinary server command, and confirmed same-JVM world identity changes. Mid-mining interruption, delayed write rejection across worlds, and forced HTTP stream disconnect recovery on a live client remain open."
   ],
   "nodes": [
     {
@@ -598,7 +598,29 @@
         "rustCoreHttpScreen": "title",
         "httpSessionDeleted": true
       },
-      "reportSha256": "2043b666e9c3c4f423359b779bdff1ca2ab5d628e3606ee55976ae74a46fd082"
+      "reportSha256": "2043b666e9c3c4f423359b779bdff1ca2ab5d628e3606ee55976ae74a46fd082",
+      "inWorld": {
+        "approvedCommand": "time query daytime",
+        "approvalAllowedViaY": true,
+        "approvalDeniedViaN": true,
+        "pausedByK": {
+          "readMethod": "screen.get",
+          "blockedClientMethod": "control.look",
+          "blockedServerMethod": "command.run",
+          "error": "unavailable",
+          "reportSha256": "596b5d30183e566489296a1a62f6760e4e6bc27d61d1d8699db80a634e765ac2"
+        },
+        "worldSwitch": {
+          "passed": true,
+          "worldA": "sp:rc2-fixture-a",
+          "titleAfterExit": true,
+          "worldB": "sp:rc2-fixture-b",
+          "sameClientProcess": true,
+          "reportSha256": "e64591f2fb47bb5d3fd890eddc8faea12f24dfa6f7614b2da7aeb22b71cf5f2e"
+        },
+        "approvalDenialReportSha256": "134af492c91afcedfe1129cba75889bc3993ecc6294dbe052aec080c56b19d66",
+        "cleanExit": true
+      }
     },
     "neoforge1211Create": {
       "minecraft": "1.21.1",
