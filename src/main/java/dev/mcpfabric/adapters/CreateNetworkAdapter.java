@@ -25,6 +25,10 @@ public final class CreateNetworkAdapter implements KineticNetworkObserver {
 	public static final int MAX_SNAPSHOT_MEMBERS = 256;
 	private static final long CAPTURE_BUDGET_NANOS = 3_000_000L;
 	private static final BoundedSnapshotCache SNAPSHOTS = new BoundedSnapshotCache(8, MAX_SNAPSHOT_MEMBERS, 30_000_000_000L, System::nanoTime);
+
+	public static void clearSnapshots() {
+		SNAPSHOTS.clear();
+	}
 	private static final String KINETIC = "com.simibubi.create.content.kinetics.base.KineticBlockEntity";
 	private static final String NETWORK = "com.simibubi.create.content.kinetics.KineticNetwork";
 	private static final String PROPAGATOR = "com.simibubi.create.content.kinetics.TorquePropagator";

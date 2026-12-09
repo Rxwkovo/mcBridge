@@ -2,7 +2,16 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { deflateSync } from "node:zlib";
 
-import { decodePng, drawMarks, encodePng, pngSize } from "../src/marks.js";
+import {
+  decodePng,
+  drawMarks,
+  encodePng,
+  MAX_MARK_COORD,
+  MAX_MARK_ID,
+  MAX_PNG_DIMENSION,
+  pngSize,
+  type Mark,
+} from "../src/marks.js";
 
 function raster(width: number, height: number): { width: number; height: number; data: Buffer } {
   const data = Buffer.alloc(width * height * 4);
@@ -86,4 +95,57 @@ test("marks at the edge are clipped instead of failing", () => {
 
 test("pngSize reads the header only", () => {
   assert.deepEqual(pngSize(encodePng(raster(31, 9))), { width: 31, height: 9 });
+});
+
+function buildRawPng(width: number, height: number, idatBody: Buffer): Buffer {
+  const sig = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  const chunk = (type: string, data: Buffer) => {
+    const len = Buffer.alloc(4);
+    len.writeUInt32BE(data.length);
+    return Buffer.concat([len, Buffer.from(type, "ascii"), data, Buffer.alloc(4)]);
+  };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width >>> 0, 0);
+  ihdr.writeUInt32BE(height >>> 0, 4);
+  ihdr[8] = 8;
+  ihdr[9] = 6;
+  return Buffer.concat([sig, chunk("IHDR", ihdr), chunk("IDAT", idatBody), chunk("IEND", Buffer.alloc(0))]);
+}
+
+test("rejects truncated PNGs, oversized dimensions, and inflated-byte bombs", () => {
+  assert.throws(() => pngSize(Buffer.from([0x89, 0x50, 0x4e, 0x47])), /not a PNG/);
+  assert.throws(() => decodePng(Buffer.from([0x89, 0x50, 0x4e, 0x47])), /not a PNG/);
+
+  // Zero dimension and dimension > MAX_PNG_DIMENSION
+  assert.throws(() => pngSize(buildRawPng(0, 10, Buffer.alloc(0))), /out of bounds/);
+  assert.throws(() => pngSize(buildRawPng(MAX_PNG_DIMENSION + 1, 1, Buffer.alloc(0))), /out of bounds/);
+  // Total decoded bytes > 64 MiB budget (8192 x 4096 x 4 = 128 MiB)
+  assert.throws(() => pngSize(buildRawPng(8192, 4096, Buffer.alloc(0))), /budget/);
+  assert.throws(() => decodePng(buildRawPng(8192, 4096, deflateSync(Buffer.alloc(10)))), /budget/);
+
+  // Decompression bomb: 1x1 image whose IDAT inflates to more bytes than expected (1 * (4 + 1) = 5 bytes).
+  const bombIdat = deflateSync(Buffer.alloc(1024 * 1024));
+  assert.throws(() => decodePng(buildRawPng(1, 1, bombIdat)), /maxOutputLength|buffer|invalid/i);
+
+  // Truncated chunk length exceeding buffer
+  const base = encodePng(raster(4, 4));
+  const truncated = Buffer.from(base);
+  truncated.writeUInt32BE(0x100000, 33); // corrupt IDAT chunk length
+  assert.throws(() => decodePng(truncated), /truncated/);
+});
+
+test("drawMarks rejects invalid mark IDs and out-of-bounds coordinates without crashing", () => {
+  const png = encodePng(raster(32, 32));
+  for (const badId of [-1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, MAX_MARK_ID + 1, "3" as unknown as number]) {
+    assert.throws(() => drawMarks(png, [{ id: badId, x: 10, y: 10 }]), /invalid mark id/);
+  }
+  for (const badCoord of [
+    { id: 1, x: Number.NaN, y: 10 },
+    { id: 1, x: 10, y: Number.POSITIVE_INFINITY },
+    { id: 1, x: MAX_MARK_COORD + 1, y: 10 },
+    { id: 1, x: 10, y: -MAX_MARK_COORD - 1 },
+    { id: 1, x: "10" as unknown as number, y: 10 },
+  ] satisfies Mark[]) {
+    assert.throws(() => drawMarks(png, [badCoord]), /invalid mark coordinates/);
+  }
 });

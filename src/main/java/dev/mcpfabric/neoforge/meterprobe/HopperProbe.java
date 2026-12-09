@@ -27,15 +27,40 @@ public final class HopperProbe {
 			&& neoforge != null && VERIFIED_NEOFORGE_VERSIONS.contains(neoforge);
 	}
 
+	record ModVersions(String minecraft, String create, String neoforge) {}
+
+	static final class SupportCache {
+		private volatile Boolean cached;
+		boolean get(java.util.function.Supplier<ModVersions> lookup) {
+			Boolean c = cached;
+			if (c != null) return c;
+			synchronized (this) {
+				if (cached != null) return cached;
+				try {
+					ModVersions v = lookup.get();
+					if (v == null) return false;
+					boolean ok = supports(v.minecraft(), v.create(), v.neoforge());
+					cached = ok;
+					return ok;
+				} catch (RuntimeException | LinkageError e) {
+					return false;
+				}
+			}
+		}
+	}
+
 	private HopperProbe() {}
 	//? if <1.21.2 {
-	/*public static boolean supported() {
-		try {
-			String mc = ModList.get().getModContainerById("minecraft").map(m -> m.getModInfo().getVersion().toString()).orElse(null);
-			String create = ModList.get().getModContainerById("create").map(m -> m.getModInfo().getVersion().toString()).orElse(null);
-			String neoforge = ModList.get().getModContainerById("neoforge").map(m -> m.getModInfo().getVersion().toString()).orElse(null);
-			return supports(mc, create, neoforge);
-		} catch (RuntimeException | LinkageError e) { return false; }
+	/*private static final SupportCache SUPPORT_CACHE = new SupportCache();
+	public static boolean supported() {
+		return SUPPORT_CACHE.get(() -> {
+			ModList list = ModList.get();
+			if (list == null) return null;
+			String mc = list.getModContainerById("minecraft").map(m -> m.getModInfo().getVersion().toString()).orElse(null);
+			String create = list.getModContainerById("create").map(m -> m.getModInfo().getVersion().toString()).orElse(null);
+			String neoforge = list.getModContainerById("neoforge").map(m -> m.getModInfo().getVersion().toString()).orElse(null);
+			return new ModVersions(mc, create, neoforge);
+		});
 	}
 	private static final TransferCallScope<Frame> SCOPE = new TransferCallScope<>();
 	public static final class Frame {
@@ -44,8 +69,8 @@ public final class HopperProbe {
 	public static TransferCallScope.Frame<Frame> begin(Level level, Hopper hopper) {
 		Frame f = null;
 		try {
-			if (supported() && !level.isClientSide && level.getServer()!=null && level.getServer().isSameThread()
-					&& hopper instanceof HopperBlockEntity be && hopper.getContainerSize()==5
+			if (level != null && !level.isClientSide && hopper instanceof HopperBlockEntity be && hopper.getContainerSize()==5
+					&& level.getServer()!=null && level.getServer().isSameThread() && supported()
 					&& FactoryTelemetry.meterCandidate(level.getServer(), level.dimension().location().toString(), be.getBlockPos())
 					&& "create:depot".equals(BuiltInRegistries.BLOCK.getKey(level.getBlockState(be.getBlockPos().above()).getBlock()).toString())) {
 				f=new Frame(); f.hopper=hopper; f.level=level; f.before=snapshot(hopper);

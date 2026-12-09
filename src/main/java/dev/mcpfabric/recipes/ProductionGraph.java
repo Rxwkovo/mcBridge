@@ -6,9 +6,14 @@ import java.util.*;
 public final class ProductionGraph {
 	private final Map<String, List<ProcessRecipe>> producers;
 	private final Map<String, ProcessRecipe> byId;
+	private final String world;
 	private final long epoch;
 	public ProductionGraph(long epoch, Collection<ProcessRecipe> recipes) {
+		this(null, epoch, recipes);
+	}
+	public ProductionGraph(String world, long epoch, Collection<ProcessRecipe> recipes) {
 		if (recipes.size() > 32768) throw new IllegalArgumentException("recipe limit");
+		this.world = world;
 		this.epoch = epoch;
 		var index = new TreeMap<String, List<ProcessRecipe>>();
 		var recipesById = new HashMap<String, ProcessRecipe>();
@@ -24,6 +29,8 @@ public final class ProductionGraph {
 		producers = Map.copyOf(index);
 		byId = Map.copyOf(recipesById);
 	}
+	public String world() { return world; }
+	public long epoch() { return epoch; }
 	public List<ProcessRecipe> find(String resource) { return producers.getOrDefault(resource, List.of()); }
 	public Optional<ProcessRecipe> recipe(String id) { return Optional.ofNullable(byId.get(id)); }
 	public record Edge(String resource, String recipe, List<ProcessRecipe.Input> inputs) {}

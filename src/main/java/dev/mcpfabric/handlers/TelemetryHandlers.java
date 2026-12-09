@@ -18,17 +18,23 @@ public final class TelemetryHandlers {
         if (server == null) throw RpcException.noServer();
         return MainThread.call(server, McpFabric.config().callTimeoutMs, () -> { Gates.vision(); return work.run(); });
     }
+    private static JsonElement writeCall(Work work) throws RpcException {
+        Gates.notPaused();
+        MinecraftServer server = ServerHolder.get();
+        if (server == null) throw RpcException.noServer();
+        return MainThread.call(server, McpFabric.config().callTimeoutMs, () -> { Gates.vision(); Gates.notPaused(); return work.run(); });
+    }
     private static BlockPos position(RpcContext c, String key) throws RpcException {
         RpcContext p = new RpcContext(key, c.getObject(key));
         return new BlockPos(p.getInt("x"), p.getInt("y"), p.getInt("z"));
     }
     public static void register(RpcRouter router) {
-        router.register("telemetry.createMeter", c -> call(() -> FactoryTelemetry.createMeter(c.getString("areaId"), c.getString("dimension"), position(c,"hopper"), c.getString("itemId"))));
+        router.register("telemetry.createMeter", c -> writeCall(() -> FactoryTelemetry.createMeter(c.getString("areaId"), c.getString("dimension"), position(c,"hopper"), c.getString("itemId"))));
         router.register("telemetry.queryMeter", c -> call(() -> FactoryTelemetry.queryMeter(c.getString("meterId"))));
-        router.register("telemetry.stopMeter", c -> call(() -> FactoryTelemetry.stopMeter(c.getString("meterId"))));
-        router.register("telemetry.create", c -> call(() -> FactoryTelemetry.create(c.getString("name"), c.getString("areaId"), c.getString("dimension"), position(c,"min"), position(c,"max"), c.getInt("intervalTicks"), c.optBool("includeCapabilities",false), c.optBool("includeKinetic",false), c.optBool("includeMovingStructures",false))));
-        router.register("telemetry.update", c -> call(() -> FactoryTelemetry.update(c.getString("monitorId"), c.getString("name"), c.getString("areaId"), c.getString("dimension"), position(c,"min"), position(c,"max"), c.getInt("intervalTicks"), c.optBool("includeCapabilities",false), c.optBool("includeKinetic",false), c.optBool("includeMovingStructures",false))));
-		router.register("telemetry.pause", c -> call(() -> {
+        router.register("telemetry.stopMeter", c -> writeCall(() -> FactoryTelemetry.stopMeter(c.getString("meterId"))));
+        router.register("telemetry.create", c -> writeCall(() -> FactoryTelemetry.create(c.getString("name"), c.getString("areaId"), c.getString("dimension"), position(c,"min"), position(c,"max"), c.getInt("intervalTicks"), c.optBool("includeCapabilities",false), c.optBool("includeKinetic",false), c.optBool("includeMovingStructures",false))));
+        router.register("telemetry.update", c -> writeCall(() -> FactoryTelemetry.update(c.getString("monitorId"), c.getString("name"), c.getString("areaId"), c.getString("dimension"), position(c,"min"), position(c,"max"), c.getInt("intervalTicks"), c.optBool("includeCapabilities",false), c.optBool("includeKinetic",false), c.optBool("includeMovingStructures",false))));
+		router.register("telemetry.pause", c -> writeCall(() -> {
 			Boolean paused = c.optBoolean("paused");
 			if (paused == null) throw RpcException.badRequest("Missing required param 'paused'.");
 			return FactoryTelemetry.pause(c.getString("monitorId"), paused);

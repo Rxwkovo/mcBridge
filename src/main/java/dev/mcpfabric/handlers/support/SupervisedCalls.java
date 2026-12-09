@@ -66,6 +66,11 @@ public final class SupervisedCalls {
 		try {
 			Done done = MainThread.call(gameThread, McpFabric.config().callTimeoutMs, () -> {
 				if (!phase.compareAndSet(NOT_STARTED, STARTED)) return null;
+				if (Takeover.paused()) {
+					Done d = Done.of(Outcome.NOT_APPLIED, "paused", null);
+					ledger.settle(actionId, d.outcome(), d.reason(), d.reconciler());
+					return d;
+				}
 				Done d;
 				try {
 					d = effect.run();

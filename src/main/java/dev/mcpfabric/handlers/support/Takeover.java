@@ -7,18 +7,22 @@ package dev.mcpfabric.handlers.support;
  * their next step. Reads keep working. On a dedicated server nobody can pause, so it stays off.
  */
 public final class Takeover {
-	private static volatile boolean paused;
+	// The low bit is the pause state. Higher bits identify the last takeover.
+	private static volatile long state;
 	private static volatile long lastActionMillis;
 
 	private Takeover() {}
 
 	public static boolean paused() {
-		return paused;
+		return (state & 1) != 0;
 	}
 
-	public static void setPaused(boolean value) {
-		paused = value;
+	public static synchronized void setPaused(boolean value) {
+		if (value && !paused()) state += 3;
+		else if (!value) state &= ~1L;
 	}
+
+	static long generation() { return state >>> 1; }
 
 	/** An action passed the player-control gate: the client shows that the AI has control. */
 	public static void noteAction() {

@@ -22,7 +22,60 @@ import java.util.concurrent.atomic.AtomicLong;
 /** Background-only disk I/O; fail closed instead of overwriting or rotating existing data. */
 final class TelemetryJournal {
 	static final long MAX_BYTES = 4L * 1024 * 1024;
+	static final int MAX_LINE_BYTES = 32_768;
 	private static final long DEFAULT_QUOTA = 64L * 1024 * 1024;
+
+	@FunctionalInterface
+	interface LineConsumer {
+		void accept(String line) throws Exception;
+	}
+
+	record SegmentRead(long bytesRead, boolean incompleteTail, byte[] tail) {}
+
+	static SegmentRead streamSegment(Path path, long maxSegmentBytes, long remainingTotalBytes,
+			boolean allowIncompleteTail, LineConsumer onLine) throws Exception {
+		if (Files.isSymbolicLink(path) || !Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) {
+			throw new IllegalStateException("invalid segment");
+		}
+		try (var in = Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS)) {
+			byte[] buf = new byte[8192];
+			var lineBuf = new java.io.ByteArrayOutputStream(256);
+			long segBytes = 0;
+			int n;
+			while ((n = in.read(buf)) != -1) {
+				if (Thread.currentThread().isInterrupted()) throw new java.io.InterruptedIOException("cancelled");
+				segBytes += n;
+				if (segBytes > maxSegmentBytes || segBytes > remainingTotalBytes) {
+					throw new IllegalStateException("scan budget");
+				}
+				int start = 0;
+				for (int i = 0; i < n; i++) {
+					if (buf[i] == '\n') {
+						int len = i - start;
+						if (lineBuf.size() + len > MAX_LINE_BYTES) throw new IllegalStateException("invalid record");
+						lineBuf.write(buf, start, len);
+						String line = lineBuf.toString(StandardCharsets.UTF_8);
+						lineBuf.reset();
+						if (!line.isEmpty()) {
+							if (line.length() > 8192) throw new IllegalStateException("invalid record");
+							onLine.accept(line);
+						}
+						start = i + 1;
+					}
+				}
+				int rem = n - start;
+				if (rem > 0) {
+					if (lineBuf.size() + rem > MAX_LINE_BYTES) throw new IllegalStateException("invalid record");
+					lineBuf.write(buf, start, rem);
+				}
+			}
+			if (lineBuf.size() > 0) {
+				if (!allowIncompleteTail) throw new IllegalStateException("incomplete segment");
+				return new SegmentRead(segBytes, true, lineBuf.toByteArray());
+			}
+			return new SegmentRead(segBytes, false, new byte[0]);
+		}
+	}
 	private final long segmentLimit, diskQuota;
 	private volatile long bytesOnDisk;
 	private volatile Path dataDirectory;
@@ -102,27 +155,25 @@ final class TelemetryJournal {
 			}
 			if (segments.size() > 4096) throw new IllegalStateException("too many segments");
 			Replay replay = new Replay(); long total = 0;
+			long maxSeg = Math.max(segmentLimit, MAX_BYTES);
 			for (int i = 0; i < segments.size(); i++) {
 				Path segment = segments.get(i);
-				if (Files.isSymbolicLink(segment) || !Files.isRegularFile(segment, LinkOption.NOFOLLOW_LINKS)) throw new IllegalStateException("invalid segment");
-				long n = Files.size(segment); if (n > Math.max(segmentLimit, MAX_BYTES) || total + n > diskQuota) throw new IllegalStateException("journal exceeds limit");
-				byte[] bytes = Files.readAllBytes(segment);
-				if (bytes.length > 0 && bytes[bytes.length - 1] != '\n') {
-					if (i != segments.size() - 1) throw new IllegalStateException("incomplete nonfinal segment");
-					int start = bytes.length - 1; while (start >= 0 && bytes[start] != '\n') start--; start++;
-					byte[] tail = java.util.Arrays.copyOfRange(bytes, start, bytes.length);
+				boolean isLast = (i == segments.size() - 1);
+				SegmentRead read = streamSegment(segment, maxSeg, diskQuota - total, isLast,
+						line -> replay.accept(JsonParser.parseString(line).getAsJsonObject()));
+				long n = read.bytesRead();
+				if (read.incompleteTail()) {
+					byte[] tail = read.tail();
+					long start = n - tail.length;
 					Path quarantine = data.resolve("mechagent-telemetry-tail-" + java.util.UUID.randomUUID() + ".corrupt");
 					try (FileChannel bad = FileChannel.open(quarantine, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)) {
 						ByteBuffer buffer = ByteBuffer.wrap(tail); while (buffer.hasRemaining()) bad.write(buffer); bad.force(true);
 					}
 					try (FileChannel existing = FileChannel.open(segment, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS)) { existing.truncate(start); existing.force(true); }
-					quarantinedTailBytes += tail.length; n = start; bytes = java.util.Arrays.copyOf(bytes, start);
+					quarantinedTailBytes += tail.length;
+					n = start;
 				}
 				total += n;
-				for (String line : new String(bytes, StandardCharsets.UTF_8).split("\\n")) if (!line.isEmpty()) {
-					if (line.length() > 8192) throw new IllegalStateException("invalid journal");
-					replay.accept(JsonParser.parseString(line).getAsJsonObject());
-				}
 			}
 			bytesOnDisk = total;
 			recovered = replay.records(); recoveredLastSequence = replay.maxSequence; truncatedMonitors = java.util.Set.copyOf(replay.truncated);
@@ -138,6 +189,7 @@ final class TelemetryJournal {
 					catch (InterruptedException e) { continue; }
 					if (line == null) continue;
 					List<String> batch = new ArrayList<>(); batch.add(line); queue.drainTo(batch, 63);
+					boolean wrote = false;
 					for (int i = 0; i < batch.size(); i++) {
 						byte[] bytes = batch.get(i).getBytes(StandardCharsets.UTF_8);
 						if (bytes.length > segmentLimit || total + bytes.length > diskQuota) {
@@ -149,14 +201,19 @@ final class TelemetryJournal {
 							path = data.resolve(String.format(java.util.Locale.ROOT, "mechagent-telemetry-%08d.jsonl", segmentNo));
 							file = FileChannel.open(path, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS);
 							size = 0;
+							wrote = false;
 						}
 						ByteBuffer buffer = ByteBuffer.wrap(bytes);
 						while (buffer.hasRemaining()) file.write(buffer);
 						size += bytes.length; total += bytes.length; bytesOnDisk = total; persistedCount.incrementAndGet();
+						wrote = true;
 					}
 					// Include file metadata (notably the new length) in the force request.
 					// Filesystem/device guarantees and directory-entry durability can still vary.
-					file.force(true); durableCount.set(persistedCount.get());
+					if (wrote) {
+						file.force(true);
+						durableCount.set(persistedCount.get());
+					}
 					if (failure != null) break;
 				}
 			} finally { file.close(); }
@@ -177,6 +234,10 @@ final class TelemetryJournal {
 			if (record.has("sequence")) maxSequence = Math.max(maxSequence, record.get("sequence").getAsLong());
 			if (record.has("type") && "meter_state".equals(record.get("type").getAsString())) {
 				String id = record.get("meterId").getAsString();
+				if (record.has("reclaimed") && record.get("reclaimed").getAsBoolean()) {
+					meters.remove(id);
+					return;
+				}
 				if (!meters.containsKey(id) && meters.size() >= 16) throw new IllegalStateException("too many meter identities");
 				meters.put(id, record); return;
 			}

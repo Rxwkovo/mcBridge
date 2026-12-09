@@ -38,6 +38,27 @@ class AuditLogTest {
 	}
 
 	@Test
+	void regionBuildAndSupervisedMutationsRecordOutcome(@TempDir Path dir) throws Exception {
+		Path file = dir.resolve("audit.jsonl");
+		AuditLog log = new AuditLog(file);
+		List<String> writes = List.of("construction.commit", "construction.undo", "telemetry.create",
+				"telemetry.update", "telemetry.pause", "telemetry.createMeter", "telemetry.stopMeter", "supervised.input");
+		var params = json("{\"session\":\"private\",\"seq\":12}");
+		var error = json("{\"ok\":false,\"error\":{\"code\":\"unavailable\"}}");
+		for (String method : writes) log.record(method, params, error, 1);
+		log.record("telemetry.queryMeter", params, error, 1);
+		log.close();
+		List<String> lines = Files.readAllLines(file);
+		assertEquals(writes.size(), lines.size());
+		for (int i = 0; i < writes.size(); i++) {
+			JsonObject entry = json(lines.get(i));
+			assertEquals(writes.get(i), entry.get("method").getAsString());
+			assertEquals("unavailable", entry.get("error").getAsString());
+			assertTrue(entry.getAsJsonObject("params").isEmpty());
+		}
+	}
+
+	@Test
 	void onlyMethodsWithALastingEffectAreWritten(@TempDir Path dir) throws Exception {
 		Path file = dir.resolve("logs").resolve("audit.jsonl");
 		AuditLog log = new AuditLog(file);

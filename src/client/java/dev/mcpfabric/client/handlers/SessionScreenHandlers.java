@@ -69,7 +69,6 @@ public final class SessionScreenHandlers {
 
 	public static void register(RpcRouter router) {
 		router.register("screen.get", ctx -> ClientMc.call(() -> {
-			Gates.playerControl();
 			Minecraft mc = ClientMc.mc();
 			Screen screen = ContainerHandlers.currentScreen();
 			JsonObject o = new JsonObject();
@@ -110,7 +109,6 @@ public final class SessionScreenHandlers {
 		}));
 
 		router.register("session.worlds", ctx -> {
-			Gates.playerControl();
 			List<LevelSummary> levels = levelSummaries();
 			JsonObject o = new JsonObject();
 			JsonArray servers = ClientMc.call(() -> {
@@ -155,6 +153,7 @@ public final class SessionScreenHandlers {
 				}
 			}
 			return ClientMc.call(() -> {
+				Gates.playerControl();
 				Minecraft mc = ClientMc.mc();
 				if (mc.level != null) {
 					throw new RpcException("in_world", "Already in a world; join_world only works from the menus.");

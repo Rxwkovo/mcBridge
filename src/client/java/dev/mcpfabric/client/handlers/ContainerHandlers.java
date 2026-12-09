@@ -4,8 +4,10 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import dev.mcpfabric.bridge.Json;
 import dev.mcpfabric.bridge.RpcException;
+import dev.mcpfabric.bridge.RpcContext;
 import dev.mcpfabric.bridge.RpcRouter;
 import dev.mcpfabric.client.ClientMc;
+import dev.mcpfabric.handlers.support.ContainerTransfer;
 import dev.mcpfabric.handlers.support.Gates;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
@@ -28,6 +30,7 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * Container interaction for the agent runtime: open the block at a position, read the open menu,
@@ -38,8 +41,16 @@ import java.util.Locale;
 public final class ContainerHandlers {
 	private ContainerHandlers() {}
 
+	private static void checkExpectedWorld(RpcContext ctx) throws RpcException {
+		if (ctx.has("expectedWorldId")
+				&& !ctx.getString("expectedWorldId").equals(PerceptionHandlers.worldId(ClientMc.mc()))) {
+			throw RpcException.unavailable("The world changed before the container request was executed.");
+		}
+	}
+
 	public static void register(RpcRouter router) {
 		router.register("container.open", ctx -> ClientMc.call(() -> {
+			checkExpectedWorld(ctx);
 			requireControl();
 			LocalPlayer p = ClientMc.player();
 			MultiPlayerGameMode gm = ClientMc.gameMode();
@@ -69,6 +80,7 @@ public final class ContainerHandlers {
 
 		// Reading the open menu belongs to the containers group too, so it follows the same lock.
 		router.register("container.state", ctx -> ClientMc.call(() -> {
+			checkExpectedWorld(ctx);
 			requireControl();
 			return state(ClientMc.player());
 		}));
@@ -88,37 +100,29 @@ public final class ContainerHandlers {
 		}));
 
 		router.register("container.transfer", ctx -> ClientMc.call(() -> {
+			checkExpectedWorld(ctx);
 			requireControl();
 			LocalPlayer p = ClientMc.player();
+			MultiPlayerGameMode gm = ClientMc.gameMode();
 			AbstractContainerMenu menu = p.containerMenu;
 			if (menu == p.inventoryMenu) throw RpcException.badRequest("No container is open.");
-			boolean take = "take".equals(ctx.getString("direction"));
-			String item = ctx.optString("item", null);
-			int limit = ctx.has("count") ? ctx.getInt("count") : Integer.MAX_VALUE;
-			JsonObject moved = new JsonObject();
-			int total = 0;
-			for (Slot slot : menu.slots) {
-				if (total >= limit) break;
-				boolean playerSlot = slot.container == p.getInventory();
-				if (take == playerSlot || slot instanceof ResultSlot || !slot.hasItem()) continue;
-				ItemStack stack = slot.getItem();
-				String id = itemId(stack);
-				if (item != null && !item.equals(id)) continue;
-				int before = stack.getCount();
-				InventoryHandlers.containerClick(ClientMc.gameMode(), menu.containerId, slot.index, 0, "quick_move", p);
-				int after = slot.hasItem() && itemId(slot.getItem()).equals(id) ? slot.getItem().getCount() : 0;
-				int n = before - after;
-				if (n > 0) {
-					total += n;
-					moved.addProperty(id, (moved.has(id) ? moved.get(id).getAsInt() : 0) + n);
-				}
+			if (ctx.has("expectedContainerId") && ctx.getInt("expectedContainerId") != menu.containerId) {
+				throw RpcException.unavailable("The open container changed before the transfer.");
 			}
+			boolean take = ContainerTransfer.parseDirection(ctx.getString("direction"));
+			String item = ctx.optString("item", null);
+			int limit = ContainerTransfer.parseLimit(ctx.has("count") ? ctx.getInt("count") : null);
+			Map<String, Integer> movedMap = ContainerTransfer.execute(new ContainerMenuAdapter(menu, gm, p), take, item, limit);
+			JsonObject moved = new JsonObject();
+			movedMap.forEach(moved::addProperty);
 			JsonObject o = new JsonObject();
 			o.add("moved", moved);
 			return o;
 		}));
 
 		router.register("container.close", ctx -> ClientMc.call(() -> {
+			checkExpectedWorld(ctx);
+			requireControl();
 			LocalPlayer p = ClientMc.player();
 			if (p.containerMenu != p.inventoryMenu || currentScreen() != null) {
 				p.closeContainer();
@@ -182,5 +186,108 @@ public final class ContainerHandlers {
 
 	private static void requireControl() throws RpcException {
 		Gates.playerControl();
+	}
+
+	private static final class ContainerMenuAdapter implements ContainerTransfer.Menu {
+		private final AbstractContainerMenu menu;
+		private final MultiPlayerGameMode gm;
+		private final LocalPlayer player;
+
+		ContainerMenuAdapter(AbstractContainerMenu menu, MultiPlayerGameMode gm, LocalPlayer player) {
+			this.menu = menu;
+			this.gm = gm;
+			this.player = player;
+		}
+
+		@Override
+		public int slotCount() {
+			return menu.slots.size();
+		}
+
+		@Override
+		public boolean isPlayerSlot(int slot) {
+			return menu.slots.get(slot).container == player.getInventory();
+		}
+
+		@Override
+		public boolean isResultSlot(int slot) {
+			return menu.slots.get(slot) instanceof ResultSlot;
+		}
+
+		@Override
+		public boolean hasItem(int slot) {
+			return menu.slots.get(slot).hasItem();
+		}
+
+		@Override
+		public String itemId(int slot) {
+			return ContainerHandlers.itemId(menu.slots.get(slot).getItem());
+		}
+
+		@Override
+		public int count(int slot) {
+			return menu.slots.get(slot).getItem().getCount();
+		}
+
+		@Override
+		public boolean canReturnStack(int index) {
+			Slot slot = menu.slots.get(index);
+			return slot.mayPlace(slot.getItem());
+		}
+
+		@Override
+		public boolean mayPlaceCarried(int destSlot) {
+			return menu.slots.get(destSlot).mayPlace(menu.getCarried());
+		}
+
+		@Override
+		public boolean matchesCarried(int destSlot) {
+			ItemStack existing = menu.slots.get(destSlot).getItem();
+			ItemStack carried = menu.getCarried();
+			return !existing.isEmpty() && !carried.isEmpty()
+					&& ItemStack.isSameItemSameComponents(existing, carried)
+					&& existing.getCount() < destMaxStack(menu.slots.get(destSlot), carried);
+		}
+
+		@Override
+		public int destSpaceForCarried(int destSlot) {
+			Slot d = menu.slots.get(destSlot);
+			ItemStack carried = menu.getCarried();
+			if (carried.isEmpty() || !d.mayPlace(carried)) return 0;
+			int max = destMaxStack(d, carried);
+			if (!d.hasItem()) return max;
+			ItemStack existing = d.getItem();
+			if (!ItemStack.isSameItemSameComponents(existing, carried)) return 0;
+			return Math.max(0, max - existing.getCount());
+		}
+
+		private static int destMaxStack(Slot slot, ItemStack carried) {
+			return Math.min(slot.getMaxStackSize(carried), carried.getMaxStackSize());
+		}
+
+		@Override
+		public boolean isCarriedEmpty() {
+			return menu.getCarried().isEmpty();
+		}
+
+		@Override
+		public int carriedCount() {
+			return menu.getCarried().getCount();
+		}
+
+		@Override
+		public void quickMove(int slot) {
+			InventoryHandlers.containerClick(gm, menu.containerId, slot, 0, "quick_move", player);
+		}
+
+		@Override
+		public void leftClick(int slot) {
+			InventoryHandlers.containerClick(gm, menu.containerId, slot, 0, "pickup", player);
+		}
+
+		@Override
+		public void rightClick(int slot) {
+			InventoryHandlers.containerClick(gm, menu.containerId, slot, 1, "pickup", player);
+		}
 	}
 }

@@ -7,6 +7,7 @@ import dev.mcpfabric.bridge.MainThread;
 import dev.mcpfabric.bridge.RpcException;
 import dev.mcpfabric.bridge.RpcRouter;
 import dev.mcpfabric.events.EventBus;
+import dev.mcpfabric.handlers.support.Gates;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 
@@ -40,10 +41,12 @@ public final class ChatHandlers {
 
 	public static void registerServerChat(RpcRouter router) {
 		router.register("chat.send", ctx -> {
+			Gates.notPaused();
 			MinecraftServer server = ServerHolder.get();
 			if (server == null) throw RpcException.noServer();
 			String message = ctx.getString("message");
 			return MainThread.call(server, McpFabric.config().callTimeoutMs, () -> {
+				Gates.notPaused();
 				server.getPlayerList().broadcastSystemMessage(Component.literal(message), false);
 				JsonObject o = new JsonObject();
 				o.addProperty("sent", true);

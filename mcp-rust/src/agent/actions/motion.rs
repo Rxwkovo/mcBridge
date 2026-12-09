@@ -288,6 +288,7 @@ async fn travel_to(
     }
     let mut failures = 0;
     let mut segments = 0;
+    let mut failed = HashSet::new();
     for _ in 0..300 {
         ctx.checkpoint()?;
         let player = vitals(&rt.bridge, options.min_health).await?;
@@ -305,6 +306,9 @@ async fn travel_to(
         for candidate in &candidates {
             ctx.checkpoint()?;
             let pos = candidate.pos;
+            if failed.contains(&pos.key()) {
+                continue;
+            }
             let params = json!({
                 "x": pos.x, "y": pos.y, "z": pos.z, "reachRadius": candidate.reach, "timeoutSeconds": 90,
                 "sprint": options.sprint, "allowDig": options.allow_dig,
@@ -315,7 +319,9 @@ async fn travel_to(
                     started = Some(pos);
                     break;
                 }
-                Err(err) if no_path(&err) => {}
+                Err(err) if no_path(&err) => {
+                    failed.insert(pos.key());
+                }
                 Err(err) => return Err(err.into()),
             }
         }
@@ -341,7 +347,9 @@ async fn travel_to(
         segments += 1;
         if end == "reached" {
             failures = 0;
+            failed.clear();
         } else {
+            failed.insert(started.key());
             failures += 1;
             ctx.log(format!("segment toward {} ended: {end}", started.display()));
             if failures >= 4 {
@@ -747,15 +755,18 @@ pub(super) async fn collect(rt: &Runtime, ctx: &Context, args: &Value) -> Result
         broken += 1;
         mined.push(block);
         ctx.log(format!("broke {} @ {}", short_id(id), block.display()));
-        if !pick_up_drops(bridge, ctx, &[block], carried, 3).await? {
-            ctx.log(format!(
-                "the drop at {} is still on the ground",
-                block.display()
-            ));
-        }
+        pick_up_drops(bridge, ctx, &[block], carried, 3, false).await?;
     }
     if !mined.is_empty() {
-        pick_up_drops(bridge, ctx, &mined, total(&item_counts(bridge).await?), 8).await?;
+        pick_up_drops(
+            bridge,
+            ctx,
+            &mined,
+            total(&item_counts(bridge).await?),
+            8,
+            true,
+        )
+        .await?;
     }
     collect_summary(bridge, "done", &before, broken, quantity, &what).await
 }
@@ -766,11 +777,13 @@ async fn pick_up_drops(
     spots: &[Pos],
     mut carried: u64,
     max_walks: usize,
+    wait_for_spawn: bool,
 ) -> Result<bool> {
     let mut got = false;
     for _ in 0..max_walks {
         let mut drop = None;
-        for _ in 0..3 {
+        let attempts = if wait_for_spawn && !got { 3 } else { 1 };
+        for attempt in 0..attempts {
             ctx.checkpoint()?;
             let Ok(nearby) = entities(bridge, 16, "item").await else {
                 return Ok(got);
@@ -783,7 +796,9 @@ async fn pick_up_drops(
             if drop.is_some() {
                 break;
             }
-            ctx.sleep(250).await?;
+            if attempt + 1 < attempts {
+                ctx.sleep(250).await?;
+            }
         }
         let Some(drop) = drop else { return Ok(got) };
         ctx.checkpoint()?;
@@ -806,4 +821,65 @@ async fn pick_up_drops(
         }
     }
     Ok(got)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::agent::jobs::Jobs;
+    use axum::{Json, Router, routing::post};
+    use futures_util::FutureExt;
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
+    use tokio_util::sync::CancellationToken;
+
+    #[tokio::test]
+    async fn absent_drops_are_probed_once_per_block_and_retried_at_the_final_sweep() {
+        let count = Arc::new(AtomicUsize::new(0));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let app = Router::new().route(
+            "/rpc",
+            post({
+                let count = count.clone();
+                move |Json(request): Json<Value>| {
+                    let count = count.clone();
+                    async move {
+                        assert_eq!(request["method"], "perception.entities");
+                        count.fetch_add(1, Ordering::Relaxed);
+                        Json(json!({"ok": true, "result": {"entities": []}}))
+                    }
+                }
+            }),
+        );
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let bridge = Bridge::new(&url, None, None, Duration::from_secs(3)).unwrap();
+        let jobs = Jobs::new(Arc::new(|_| {}), Arc::new(|| async {}.boxed()));
+        let activity = CancellationToken::new();
+        let job = jobs
+            .start(
+                "fixture".into(),
+                "drop probes".into(),
+                1,
+                &activity,
+                move |ctx| async move {
+                    let spots = [Pos {
+                        x: 0.0,
+                        y: 64.0,
+                        z: 0.0,
+                    }];
+                    assert!(!pick_up_drops(&bridge, &ctx, &spots, 0, 3, false).await?);
+                    assert_eq!(count.load(Ordering::Relaxed), 1);
+                    assert!(!pick_up_drops(&bridge, &ctx, &spots, 0, 8, true).await?);
+                    assert_eq!(count.load(Ordering::Relaxed), 4);
+                    Ok("verified".into())
+                },
+            )
+            .unwrap();
+        let done = jobs.wait(Some(job.id), 5_000, Some(1)).await.unwrap();
+        assert_eq!(done.result.as_deref(), Some("verified"));
+        server.abort();
+    }
 }

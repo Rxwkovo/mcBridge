@@ -76,6 +76,7 @@ public final class UiHandlers {
 	private UiHandlers() {}
 
 	private static final int MAX_WIDGETS = 200;
+	private static final int MAX_VISITED = 2000;
 	private static final int MAX_TEXT = 256;
 
 	/**
@@ -104,7 +105,7 @@ public final class UiHandlers {
 
 	public static void register(RpcRouter router) {
 		router.register("ui.widgets", ctx -> ClientMc.call(() -> {
-			Gates.uiControl();
+			Gates.uiRead();
 			Screen screen = ContainerHandlers.currentScreen();
 			JsonObject o = new JsonObject();
 			o.addProperty("screen", SessionScreenHandlers.kind(screen));
@@ -209,7 +210,7 @@ public final class UiHandlers {
 	}
 
 	private static void collect(GuiEventListener listener, List<AbstractWidget> out, Set<GuiEventListener> seen) {
-		if (out.size() >= MAX_WIDGETS || !seen.add(listener)) return;
+		if (out.size() >= MAX_WIDGETS || seen.size() >= MAX_VISITED || !seen.add(listener)) return;
 		if (listener instanceof ContainerEventHandler container) {
 			if (listener instanceof AbstractWidget w && !w.visible) return;
 			for (GuiEventListener child : container.children()) collect(child, out, seen);

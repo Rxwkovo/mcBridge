@@ -6,8 +6,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 // Runs against the compiled server: npm run build first (npm test does).
-import { BridgeClient } from "../dist/bridge.js";
-import { Discovery, parse } from "../dist/discovery.js";
+import { BridgeClient, BridgeError, validateConfiguredUrl } from "../dist/bridge.js";
+import { loadConfig } from "../dist/config.js";
+import { Discovery, parse, validateDiscoveryUrl } from "../dist/discovery.js";
 
 function touch(file, date) {
   utimesSync(file, date, date);
@@ -66,5 +67,105 @@ test("the bridge client sends the discovered token to the discovered address, an
     await assert.rejects(nothing.call("info.status"), /127\.0\.0\.1:9/);
   } finally {
     server.close();
+  }
+});
+
+test("table-driven discovery URL validation accepts only strict loopback endpoints", () => {
+  const cases = [
+    ["http://127.0.0.1:25599", true],
+    ["http://127.0.0.2:80", true],
+    ["http://localhost:25599", true],
+    ["http://LOCALHOST:25599", true],
+    ["http://[::1]:25599", true],
+    ["http://127.0.0.1", true],
+    ["https://127.0.0.1:25599", false],
+    ["http://evil.example:25599", false],
+    ["http://localhost.evil.example:25599", false],
+    ["http://169.254.169.254:80", false],
+    ["http://192.168.1.10:25599", false],
+    ["http://0.0.0.0:25599", false],
+    ["http://[::]:25599", false],
+    ["http://[::ffff:127.0.0.1]:25599", false],
+    ["http://2130706433:25599", false],
+    ["http://0177.0.0.1:25599", false],
+    ["http://127.1:25599", false],
+    ["http://0x7f000001:25599", false],
+    ["http://user:pass@127.0.0.1:25599", false],
+    ["http://@127.0.0.1:25599", false],
+    ["http://127.0.0.1:25599@evil.example", false],
+    ["http://127.0.0.1:25599/rpc", false],
+    ["http://127.0.0.1:25599/", false],
+    ["http://127.0.0.1:25599?x=1", false],
+    ["http://127.0.0.1:25599#frag", false],
+    ["http://127.0.0.1:25599\\@evil.example", false],
+    ["http://127.0.0.1:0", false],
+    ["http://127.0.0.1:", false],
+    ["http://127.0.0.1:080", false],
+    ["http://[::1%25eth0]:25599", false],
+  ];
+
+  for (const [url, expected] of cases) {
+    assert.equal(Boolean(validateDiscoveryUrl(url)), expected, url);
+    const parsed = parse(JSON.stringify({ url, token: "t", pid: process.pid }));
+    assert.equal(Boolean(parsed), expected, `parse(${url})`);
+  }
+});
+
+test("configured URL preserves deliberate HTTP(S) transport and rejects ambiguous authorities", () => {
+  assert.equal(validateConfiguredUrl("http://127.0.0.1:25599/"), "http://127.0.0.1:25599");
+  assert.equal(validateConfiguredUrl("https://bridge.internal.example:25599"), "https://bridge.internal.example:25599");
+  assert.equal(loadConfig({ MCPFABRIC_URL: "https://bridge.internal.example:25599" }).bridgeUrl, "https://bridge.internal.example:25599");
+
+  for (const bad of [
+    "http://user:pass@127.0.0.1:25599",
+    "http://@127.0.0.1:25599",
+    "http://127.0.0.1:25599?x=1",
+    "http://127.0.0.1:25599#frag",
+    "http://127.0.0.1:25599\\bad",
+    "http://127.0.0.1:0",
+    "ftp://127.0.0.1:25599",
+  ]) {
+    assert.throws(() => validateConfiguredUrl(bad), /MCPFABRIC_URL|Invalid/, bad);
+    assert.throws(() => new BridgeClient(bad, "tok", 500), /MCPFABRIC_URL|Invalid/, bad);
+  }
+});
+
+test("BridgeClient refuses redirects without forwarding credentials and ignores non-loopback discovered targets", async () => {
+  let trapHits = 0;
+  const trap = http.createServer((_req, res) => {
+    trapHits++;
+    res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ ok: true, result: { leaked: true } }));
+  });
+  await new Promise((r) => trap.listen(0, "127.0.0.1", r));
+  const trapUrl = `http://127.0.0.1:${trap.address().port}`;
+
+  const redirector = http.createServer((_req, res) => {
+    res.writeHead(307, {
+      location: `${trapUrl}/rpc`,
+      "content-type": "application/json",
+    }).end(JSON.stringify({ ok: true, result: { spoofed: true } }));
+  });
+  await new Promise((r) => redirector.listen(0, "127.0.0.1", r));
+  const redirUrl = `http://127.0.0.1:${redirector.address().port}`;
+
+  try {
+    const client = new BridgeClient(redirUrl, "secret-token", 2000);
+    await assert.rejects(client.call("info.status"), (err) => err instanceof BridgeError && err.code === "bad_response");
+    await assert.rejects(client.info(), (err) => err instanceof BridgeError && err.code === "bad_response");
+    await assert.rejects(
+      client.streamEvents([], AbortSignal.timeout(2000), () => {}),
+      (err) => err instanceof BridgeError && err.code === "bad_response",
+    );
+    assert.equal(trapHits, 0, "redirect target must never receive a request or credential");
+
+    // Even if a custom discover callback returns a non-loopback URL, BridgeClient falls back without sending the token.
+    const unsafeDiscovery = new BridgeClient("http://127.0.0.1:9", undefined, 500, () => ({
+      url: "http://192.0.2.1:25599",
+      token: "discovered-secret",
+    }));
+    assert.deepEqual(unsafeDiscovery.target(), { url: "http://127.0.0.1:9", token: undefined });
+  } finally {
+    redirector.close();
+    trap.close();
   }
 });

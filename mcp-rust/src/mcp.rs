@@ -599,7 +599,7 @@ impl ServerHandler for Mcp {
             let closed = self.session.closed.clone();
             tokio::spawn(async move {
                 tokio::select! {
-                    _ = closed.cancelled() => {}
+                    _ = closed.cancelled() => lifetime.cancel(),
                     _ = lifetime.cancelled() => {
                         if let Some(session) = session.upgrade() {
                             session.cancel();
@@ -680,13 +680,21 @@ impl ServerHandler for Mcp {
             }
             strip_extra(&tool.schema, &mut args);
             let def = &tool.definition;
-            if matches!(
+            let world_transition = matches!(
                 def.method.as_str(),
                 "session.join" | "supervised.enterWorld" | "supervised.leaveWorld"
-            ) && let Some(rt) = &self.session.extensions.runtime
-            {
-                rt.reset_world();
-            }
+            );
+            let _world_guard =
+                if world_transition && let Some(rt) = &self.session.extensions.runtime {
+                    let guard = match rt.jobs.hold(&def.method, self.session.owner) {
+                        Ok(guard) => guard,
+                        Err(err) => return Ok(tool_error(err.to_string()).into()),
+                    };
+                    rt.reset_world();
+                    Some(guard)
+                } else {
+                    None
+                };
             let reply = if def.supervised {
                 self.supervisor.call(&def.method, args).await
             } else {

@@ -49,6 +49,10 @@ final class BoundedSnapshotCache {
 		return id == null ? null : snapshots.get(id);
 	}
 
+	synchronized void clear() {
+		snapshots.clear();
+	}
+
 	private void expire(long now) {
 		snapshots.entrySet().removeIf(e -> now - e.getValue().createdAt >= ttlNanos);
 	}
