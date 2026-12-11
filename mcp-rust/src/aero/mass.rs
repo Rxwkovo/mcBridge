@@ -1,10 +1,12 @@
 //! Plot-space mass properties for resolved components. Positions are in blocks and masses in kpg.
 //! The catalog resolves each block's properties and transforms attached parts into the parent plot.
 
+use serde::{Deserialize, Serialize};
+
 pub type Vector = [f64; 3];
 pub type Matrix = [[f64; 3]; 3];
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 pub struct MassElement {
     pub mass: f64,
     pub center_plot: Vector,
@@ -12,7 +14,7 @@ pub struct MassElement {
     pub inertia_at_center_plot: Matrix,
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 pub struct MassProperties {
     pub mass: f64,
     pub center_plot: Vector,
@@ -20,7 +22,7 @@ pub struct MassProperties {
     pub inverse_inertia_plot: Matrix,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum MassError {
     InvalidElement,
     NoMass,
