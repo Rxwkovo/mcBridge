@@ -12,6 +12,7 @@ use crate::aero::{
     },
     mass::{self, MassElement, MassProperties, Vector},
     math::Quat,
+    optimize::{self, OptimizeRequest},
     sim::{self, SimConfig},
     solver,
 };
@@ -240,6 +241,16 @@ struct SimulateArgs {
     sim_config: SimConfigInput,
 }
 
+#[derive(Debug, Deserialize)]
+struct OptimizeLayoutArgs {
+    objective: optimize::OptimizeObjective,
+    design_space: optimize::DesignSpace,
+    #[serde(default)]
+    constraints: optimize::LayoutConstraints,
+    #[serde(default)]
+    atmosphere: AtmosphereInput,
+}
+
 pub fn dispatch(name: &str, args: &Value) -> Result<Value> {
     match name {
         "aero_evaluate_static" => {
@@ -284,6 +295,18 @@ pub fn dispatch(name: &str, args: &Value) -> Result<Value> {
             let state = FlightState::from(parsed.initial_state);
             let sim_cfg = parsed.sim_config.resolve();
             let res = sim::simulate(&cfg, &atmo, state, &parsed.inputs, &sim_cfg);
+            Ok(serde_json::to_value(res)?)
+        }
+        "aero_optimize_layout" => {
+            let parsed: OptimizeLayoutArgs =
+                serde_json::from_value(args.clone()).context("invalid aero_optimize_layout args")?;
+            let req = OptimizeRequest {
+                objective: parsed.objective,
+                design_space: parsed.design_space,
+                constraints: parsed.constraints,
+                atmosphere: parsed.atmosphere.resolve(),
+            };
+            let res = optimize::optimize_layout(&req)?;
             Ok(serde_json::to_value(res)?)
         }
         _ => bail!("Unknown aero tool: {name}"),
@@ -410,5 +433,24 @@ mod tests {
             &json!({ "aircraft": {} }),
         );
         assert!(no_mass.is_err());
+
+        let opt = dispatch(
+            "aero_optimize_layout",
+            &json!({
+                "objective": "cruise_min_throttle",
+                "design_space": {
+                    "hull_elements": l_body_elements_json(),
+                    "altitude": 64.0,
+                    "forward_speed": 18.0,
+                    "wing_sail_counts": [4, 6, 8],
+                    "tail_sail_counts": [1, 2],
+                    "tail_z_arms": [3.0, 5.0],
+                    "propeller_max_thrusts": [300.0]
+                }
+            }),
+        )
+        .unwrap();
+        assert!(opt["feasible_count"].as_u64().unwrap() >= 1);
+        assert_eq!(opt["candidates"][0]["rank"], json!(1));
     }
 }

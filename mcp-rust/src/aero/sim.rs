@@ -85,7 +85,10 @@ pub fn simulate_substep(
     let omega_plot_next = scale(omega_iter, damp);
     let omega_world_next = q.rotate(omega_plot_next);
 
-    let pos_next = add(state.pos_world, scale(v_next, dt));
+    let pos_next = add(
+        state.pos_world,
+        scale(add(state.vel_world, v_next), 0.5 * dt),
+    );
     let orient_next = q.integrate_world_angular(omega_world_next, dt);
 
     FlightState {
@@ -183,11 +186,59 @@ mod tests {
         let mut expected_vy = 0.0;
         let mut expected_y = 100.0;
         for _ in 0..20 {
+            let v_prev = expected_vy;
             expected_vy = (expected_vy - 11.0 * dt) * damp;
-            expected_y += expected_vy * dt;
+            expected_y += 0.5 * (v_prev + expected_vy) * dt;
         }
         assert!((res.final_state.vel_world[1] - expected_vy).abs() < 1e-12);
         assert!((res.final_state.pos_world[1] - expected_y).abs() < 1e-12);
+    }
+
+    #[test]
+    fn matches_native_sable_205_overworld_freefall_calibration() {
+        // Measured live on NeoForge 21.1.248 + Sable 2.0.5 + Create 6.0.10 + Aeronautics 1.3.2
+        // for a single 2.0 kpg minecraft:stone block freefalling from y = 180.5 for 20 substeps (0.5 s).
+        let cfg = AircraftConfig {
+            mass: aggregate(&[MassElement {
+                mass: 2.0,
+                center_plot: [0.5, 180.5, 0.5],
+                inertia_at_center_plot: [
+                    [1.0 / 3.0, 0.0, 0.0],
+                    [0.0, 1.0 / 3.0, 0.0],
+                    [0.0, 0.0, 1.0 / 3.0],
+                ],
+            }])
+            .unwrap(),
+            sails: vec![],
+            propellers: vec![],
+            balloons: vec![],
+            floating_blocks: vec![],
+        };
+        let atmo = Atmosphere::default_overworld();
+        let initial = FlightState {
+            pos_world: [0.5, 180.5, 0.5],
+            orient: Quat::identity(),
+            vel_world: [0.0; 3],
+            omega_world: [0.0; 3],
+        };
+        let res = simulate(
+            &cfg,
+            &atmo,
+            initial,
+            &ControlInputs::default(),
+            &SimConfig {
+                substeps_per_tick: 2,
+                ticks: 10,
+                max_substeps: 4000,
+                sample_stride: 1,
+            },
+        );
+        // Substep 1 native: y = 180.4963684, vy = -0.27438262
+        assert!((res.samples[1].state.vel_world[1] + 0.27438262).abs() < 1e-6);
+        assert!((res.samples[1].state.pos_world[1] - 180.4963684).abs() < 5e-4);
+        // Substep 20 (0.5 s) native: y = 179.1414948, vy = -5.3721991
+        assert!((res.final_state.vel_world[1] + 5.3721991).abs() < 5e-5);
+        assert!((res.final_state.pos_world[1] - 179.1414948).abs() < 1e-2);
     }
 
     #[test]

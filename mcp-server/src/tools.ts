@@ -1261,4 +1261,38 @@ export const EXPERIMENTAL_AERO_SOLVER_TOOLS: LocalToolDef[] = [
     },
     annotations: READ,
   },
+  {
+    name: "aero_optimize_layout",
+    title: "Optimize Sable aircraft layout and trim",
+    description:
+      "Needs MECHAGENT_EXPERIMENTAL_AERO=true. Evaluate up to 256 wing/tail/propeller/balloon candidates against trim, longitudinal static stability, added mass, and 1s perturbation checks, returning ranked explainable candidates and uncertainty notes.",
+    inputSchema: {
+      objective: z.enum(["hover_min_throttle", "cruise_min_throttle", "cruise_max_stability_margin"]),
+      design_space: z.object({
+        hull_elements: z.array(aeroMassElementSchema).min(1).max(512),
+        altitude: z.number().finite().optional(),
+        forward_speed: z.number().finite().nonnegative().optional(),
+        wing_sail_counts: z.array(z.number().int().min(0).max(64)).max(16).optional(),
+        wing_z_offsets: z.array(z.number().finite()).max(16).optional(),
+        tail_sail_counts: z.array(z.number().int().min(0).max(64)).max(16).optional(),
+        tail_z_arms: z.array(z.number().finite().nonnegative()).max(16).optional(),
+        propeller_max_thrusts: z.array(z.number().finite().positive()).max(16).optional(),
+        balloon_lift_factors: z.array(z.number().finite().nonnegative()).max(16).optional(),
+        sail_unit_mass: z.number().finite().nonnegative().optional(),
+        propeller_unit_mass: z.number().finite().nonnegative().optional(),
+        balloon_mass_per_lift: z.number().finite().nonnegative().optional(),
+        top_k: z.number().int().min(1).max(5).optional(),
+      }),
+      constraints: z
+        .object({
+          min_stability_margin: z.number().finite().nonnegative().optional(),
+          max_pitch_deg: z.number().finite().positive().max(30).optional(),
+          max_throttle: z.number().finite().min(0).max(1).optional(),
+          max_added_mass: z.number().finite().nonnegative().optional(),
+        })
+        .optional(),
+      atmosphere: aeroAtmosphereSchema.optional(),
+    },
+    annotations: READ,
+  },
 ];

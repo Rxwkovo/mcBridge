@@ -7669,6 +7669,224 @@
       }
     },
     {
+      "type": "aero",
+      "tool": {
+        "name": "aero_optimize_layout",
+        "title": "Optimize Sable aircraft layout and trim",
+        "description": "Needs MECHAGENT_EXPERIMENTAL_AERO=true. Evaluate up to 256 wing/tail/propeller/balloon candidates against trim, longitudinal static stability, added mass, and 1s perturbation checks, returning ranked explainable candidates and uncertainty notes.",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "objective": {
+              "type": "string",
+              "enum": [
+                "hover_min_throttle",
+                "cruise_min_throttle",
+                "cruise_max_stability_margin"
+              ]
+            },
+            "design_space": {
+              "type": "object",
+              "properties": {
+                "hull_elements": {
+                  "minItems": 1,
+                  "maxItems": 512,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "mass": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "center_plot": {
+                        "minItems": 3,
+                        "maxItems": 3,
+                        "type": "array",
+                        "items": {
+                          "type": "number"
+                        }
+                      },
+                      "inertia_at_center_plot": {
+                        "minItems": 3,
+                        "maxItems": 3,
+                        "type": "array",
+                        "items": {
+                          "minItems": 3,
+                          "maxItems": 3,
+                          "type": "array",
+                          "items": {
+                            "type": "number"
+                          }
+                        }
+                      }
+                    },
+                    "required": [
+                      "mass",
+                      "center_plot",
+                      "inertia_at_center_plot"
+                    ]
+                  }
+                },
+                "altitude": {
+                  "type": "number"
+                },
+                "forward_speed": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "wing_sail_counts": {
+                  "maxItems": 16,
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 64
+                  }
+                },
+                "wing_z_offsets": {
+                  "maxItems": 16,
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  }
+                },
+                "tail_sail_counts": {
+                  "maxItems": 16,
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 64
+                  }
+                },
+                "tail_z_arms": {
+                  "maxItems": 16,
+                  "type": "array",
+                  "items": {
+                    "type": "number",
+                    "minimum": 0
+                  }
+                },
+                "propeller_max_thrusts": {
+                  "maxItems": 16,
+                  "type": "array",
+                  "items": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  }
+                },
+                "balloon_lift_factors": {
+                  "maxItems": 16,
+                  "type": "array",
+                  "items": {
+                    "type": "number",
+                    "minimum": 0
+                  }
+                },
+                "sail_unit_mass": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "propeller_unit_mass": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "balloon_mass_per_lift": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "top_k": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 5
+                }
+              },
+              "required": [
+                "hull_elements"
+              ]
+            },
+            "constraints": {
+              "type": "object",
+              "properties": {
+                "min_stability_margin": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "max_pitch_deg": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "maximum": 30
+                },
+                "max_throttle": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "max_added_mass": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              }
+            },
+            "atmosphere": {
+              "type": "object",
+              "properties": {
+                "gravity_world": {
+                  "minItems": 3,
+                  "maxItems": 3,
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  }
+                },
+                "universal_drag": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "knots": {
+                  "minItems": 1,
+                  "maxItems": 128,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "altitude": {
+                        "type": "number"
+                      },
+                      "value": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "slope": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "altitude",
+                      "value",
+                      "slope"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "required": [
+            "objective",
+            "design_space"
+          ]
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
       "type": "dashboard",
       "tool": {
         "name": "open_dashboard",
