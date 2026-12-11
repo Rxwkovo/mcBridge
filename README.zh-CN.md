@@ -35,6 +35,7 @@ mcBridge 把 Minecraft 接到本机的 MCP 客户端。你可以用它查看游�
 - **Create**：NeoForge 1.21.1 下，配方解码分别实机验证了 Create 6.0.5、6.0.6、6.0.7 和 6.0.10。原生加工与物流观测的实机范围是 NeoForge 21.1.248 + Create 6.0.10。相关实验功能默认关闭。
 - **工厂观测**：可查询监控区域、设备、动力网络和历史样本。只有配置计量器并取得有效连续采样后，才显示该计量边界的件数/分钟。
 - **Factory Planner v0**：按配方生成候选用料和工序。机器数量、布置和持续产能需要单独验证。
+- **Sable / Create: Aeronautics（v1.2 实验功能）**：仅支持 NeoForge 1.21.1（已实机验证 `NeoForge 21.1.248 + Sable 2.0.5 + Create 6.0.10 + Aeronautics/Simulated 1.3.2`，并与 `Sable 2.0.4 + Aeronautics/Simulated 1.3.3` 完成握手校验），默认关闭。开启 `-Dmechagent.experimentalAeroTelemetry=true` 与 `MECHAGENT_EXPERIMENTAL_AERO=true` 后可进行只读气动/刚体遥测（含热气球与力组采样），并在 Rust Core 中使用净室 6-DoF 仿真、配平与布局优化工具；额外开启 `-Dmechagent.experimentalAeroTestPrimitives=true`、`MECHAGENT_EXPERIMENTAL_AERO_TEST=true` 与 `ADMIN` 授权工作区后，方可在隔离试飞区执行子世界组装、归零、冲量及燃烧器/蒸汽口/创意马达/拉杆驱动测试。
 
 ## 排障
 

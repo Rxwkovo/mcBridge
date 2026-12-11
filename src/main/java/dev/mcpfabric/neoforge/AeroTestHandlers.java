@@ -133,6 +133,43 @@ import org.joml.Vector3d;
 			UUID uuid = reqUuid(ctx, "uuid");
 			return NeoForgeSableAdapter.removeTestSubLevel(level, area, uuid);
 		}));
+
+		router.register("experimental.aeroTestControl", ctx -> onAuthorizedArea(ctx, (level, area) -> {
+			UUID uuid = reqUuid(ctx, "uuid");
+			String action = ctx.getString("action");
+			int[] plotPos = optIntVec3(ctx, "plotPos");
+			Integer signalStrength = ctx.has("signalStrength") ? ctx.getInt("signalStrength") : null;
+			Integer targetVolume = ctx.has("targetVolume") ? ctx.getInt("targetVolume") : null;
+			Integer rpm = ctx.has("rpm") ? ctx.getInt("rpm") : null;
+			Boolean powered = ctx.has("powered") ? ctx.optBool("powered", false) : null;
+			return NeoForgeSableAdapter.controlTestSubLevel(
+					level, area, uuid, action, plotPos, signalStrength, targetVolume, rpm, powered);
+		}));
+	}
+
+	private static int[] optIntVec3(RpcContext ctx, String key) throws RpcException {
+		if (!ctx.has(key)) return null;
+		JsonElement raw = ctx.params().get(key);
+		if (raw == null || !raw.isJsonArray()) {
+			throw RpcException.badRequest("Param '" + key + "' must be an integer array [x, y, z].");
+		}
+		JsonArray arr = raw.getAsJsonArray();
+		if (arr.size() != 3) {
+			throw RpcException.badRequest("Param '" + key + "' must have exactly 3 integers.");
+		}
+		int[] out = new int[3];
+		for (int i = 0; i < 3; i++) {
+			JsonElement el = arr.get(i);
+			if (el == null || !el.isJsonPrimitive() || el.getAsJsonPrimitive().isBoolean()) {
+				throw RpcException.badRequest("Param '" + key + "[" + i + "]' must be an integer.");
+			}
+			try {
+				out[i] = el.getAsBigDecimal().intValueExact();
+			} catch (NumberFormatException | ArithmeticException e) {
+				throw RpcException.badRequest("Param '" + key + "[" + i + "]' must be a 32-bit integer.");
+			}
+		}
+		return out;
 	}
 }
 *///?}

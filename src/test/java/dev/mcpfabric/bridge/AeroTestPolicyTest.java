@@ -12,6 +12,7 @@ class AeroTestPolicyTest {
 			"experimental.aeroTestAssemble",
 			"experimental.aeroTestFreeze",
 			"experimental.aeroTestImpulse",
+			"experimental.aeroTestControl",
 			"experimental.aeroTestRemove");
 
 	@Test void testPrimitivesAreExcludedFromReadAndRegionBuildModes() {

@@ -1354,6 +1354,25 @@ export const EXPERIMENTAL_AERO_TEST_TOOLS: ToolDef[] = [
     annotations: ACT,
   },
   {
+    name: "aero_test_control",
+    method: "experimental.aeroTestControl",
+    title: "Inspect or actuate Aeronautics/Create devices in a test sublevel",
+    description:
+      "Needs -Dmechagent.experimentalAeroTestPrimitives=true, MECHAGENT_EXPERIMENTAL_AERO_TEST=true, accessMode=ADMIN with allowAdmin=true, unpaused AI, and WorkAreaPolicy area bounds. List controllable devices or actuate hot-air burner, steam vent, creative motor RPM, or lever state inside a test sublevel plot.",
+    inputSchema: {
+      areaId: z.string().min(1).max(128).describe("Authorized WorkAreaPolicy areaId."),
+      ...boundedDimensionOpt,
+      uuid: z.string().uuid().describe("Target SubLevel UUID."),
+      action: z.enum(["list_devices", "set_burner", "set_motor_rpm", "set_lever"]),
+      plotPos: z.array(z.number().int()).length(3).optional().describe("Target device block coordinates in SubLevel plot [x, y, z]."),
+      signalStrength: z.number().int().min(0).max(15).optional().describe("Burner/vent signal strength (0..15) for set_burner."),
+      targetVolume: z.number().int().min(0).max(5000).optional().describe("Burner/vent target gas volume (0..5000) for set_burner."),
+      rpm: z.number().int().min(-256).max(256).optional().describe("Creative motor RPM (-256..256) for set_motor_rpm."),
+      powered: z.boolean().optional().describe("Lever powered state for set_lever."),
+    },
+    annotations: ACT,
+  },
+  {
     name: "aero_test_remove",
     method: "experimental.aeroTestRemove",
     title: "Remove a test sublevel cleanly",

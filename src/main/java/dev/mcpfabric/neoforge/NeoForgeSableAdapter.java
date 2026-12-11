@@ -29,7 +29,11 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.LeverBlock;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BooleanProperty;
+import net.minecraft.world.level.block.state.properties.Property;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix3dc;
 import org.joml.Quaterniond;
@@ -51,6 +55,7 @@ import org.joml.Vector3fc;
 	private static final int MAX_CATALOG_BLOCKS = 64;
 	private static final int MAX_POINT_FORCES = 64;
 	private static final long MAX_TEST_ASSEMBLE_VOLUME = 512;
+	private static final long MAX_CONTROL_SCAN_VOLUME = 4096;
 	private static final double MAX_TEST_IMPULSE_NORM = 500.0;
 
 	private static final String PKG_SABLE = "dev.ryanhcode.sable.";
@@ -571,15 +576,17 @@ import org.joml.Vector3fc;
 			Object map = worldAttached.getClass().getMethod("get", net.minecraft.world.level.LevelAccessor.class).invoke(worldAttached, level);
 			Iterable<?> balloons = (Iterable<?>) map.getClass().getMethod("getBalloons").invoke(map);
 			Class<?> serverBalloonClass = Class.forName(PKG_AERO + "content.blocks.hot_air.balloon.ServerBalloon");
+			Class<?> plotClass = Class.forName(PKG_SABLE + "sublevel.plot.LevelPlot");
 			Object plot = invoke0(subLevel, "getPlot");
-			Method plotContains = plot == null ? null : plot.getClass().getMethod("contains", int.class, int.class);
+			var plotContains = plot == null ? null : MethodHandles.publicLookup().findVirtual(
+					plotClass, "contains", MethodType.methodType(boolean.class, double.class, double.class));
 
 			JsonArray rows = new JsonArray();
 			for (Object b : balloons) {
 				if (!serverBalloonClass.isInstance(b)) continue;
 				BlockPos controllerPos = (BlockPos) invoke0(b, "getControllerPos");
 				if (controllerPos == null || plotContains == null) continue;
-				boolean onSubLevel = (Boolean) plotContains.invoke(plot, controllerPos.getX(), controllerPos.getZ());
+				boolean onSubLevel = (boolean) plotContains.invoke(plot, (double) controllerPos.getX(), (double) controllerPos.getZ());
 				if (!onSubLevel) continue;
 				JsonObject row = new JsonObject();
 				row.addProperty("capacity", ((Number) invoke0(b, "getCapacity")).intValue());
@@ -599,7 +606,7 @@ import org.joml.Vector3fc;
 			}
 			out.addProperty("status", "ok");
 			out.add("items", rows);
-		} catch (ReflectiveOperationException | LinkageError | RuntimeException e) {
+		} catch (Throwable e) {
 			out.addProperty("status", "unavailable");
 		}
 		return out;
@@ -715,7 +722,10 @@ import org.joml.Vector3fc;
 	private static JsonObject serializePlotBounds(Object subLevel) throws ReflectiveOperationException {
 		Object plot = invoke0(subLevel, "getPlot");
 		if (plot == null) return null;
-		Object box = invoke0(plot, "getBoundingBox");
+		return serializeBox3i(invoke0(plot, "getBoundingBox"));
+	}
+
+	private static JsonObject serializeBox3i(Object box) throws ReflectiveOperationException {
 		if (box == null) return null;
 		JsonObject o = new JsonObject();
 		o.addProperty("minX", ((Number) invoke0(box, "minX")).intValue());
@@ -758,15 +768,33 @@ import org.joml.Vector3fc;
 		}
 	}
 
+	private static Field findDeclaredField(Class<?> cls, String name) {
+		for (Class<?> cur = cls; cur != null && cur != Object.class; cur = cur.getSuperclass()) {
+			try {
+				return cur.getDeclaredField(name);
+			} catch (NoSuchFieldException ignored) {
+			}
+		}
+		return null;
+	}
+
 	private static Object readPrivateField(Object target, String name) {
 		if (target == null) return null;
 		try {
-			Field f = target.getClass().getDeclaredField(name);
-			if (!f.trySetAccessible()) return null;
+			Field f = findDeclaredField(target.getClass(), name);
+			if (f == null || !f.trySetAccessible()) return null;
 			return f.get(target);
 		} catch (ReflectiveOperationException | SecurityException e) {
 			return null;
 		}
+	}
+
+	private static void writePrivateField(Object target, String name, Object value) throws ReflectiveOperationException {
+		if (target == null) throw new NoSuchFieldException(name);
+		Field f = findDeclaredField(target.getClass(), name);
+		if (f == null) throw new NoSuchFieldException(name + " on " + target.getClass().getName());
+		f.setAccessible(true);
+		f.set(target, value);
 	}
 
 	private static Object invoke0(Object target, String name) throws ReflectiveOperationException {
@@ -1133,6 +1161,333 @@ import org.joml.Vector3fc;
 		} catch (Throwable e) {
 			throw RpcException.unavailable("Sable test removal failed: " + e.getClass().getSimpleName() + ": " + e.getMessage());
 		}
+	}
+
+	static JsonObject controlTestSubLevel(ServerLevel level, WorkAreaPolicy.Area area, UUID uuid,
+			String action, int[] plotPos, Integer signalStrength, Integer targetVolume,
+			Integer rpm, Boolean powered) throws RpcException {
+		String gate = checkGate();
+		if (!"ok".equals(gate)) {
+			throw RpcException.unavailable("Sable test primitives require a verified runtime (" + gate + ").");
+		}
+		try {
+			Object subLevel = findSubLevel(level, uuid);
+			if (subLevel == null) throw RpcException.notFound("Sub-level not found: " + uuid);
+			requireWorldBoxInArea(area, subLevel, null, null);
+			Object plot = invoke0(subLevel, "getPlot");
+			Object plotBox = plot == null ? null : invoke0(plot, "getBoundingBox");
+			if (plot == null || plotBox == null) {
+				throw RpcException.unavailable("SubLevel plot bounding box unavailable.");
+			}
+			int minX = ((Number) invoke0(plotBox, "minX")).intValue();
+			int minY = ((Number) invoke0(plotBox, "minY")).intValue();
+			int minZ = ((Number) invoke0(plotBox, "minZ")).intValue();
+			int maxX = ((Number) invoke0(plotBox, "maxX")).intValue();
+			int maxY = ((Number) invoke0(plotBox, "maxY")).intValue();
+			int maxZ = ((Number) invoke0(plotBox, "maxZ")).intValue();
+
+			Class<?> plotClass = Class.forName(PKG_SABLE + "sublevel.plot.LevelPlot");
+			var plotContains = MethodHandles.publicLookup().findVirtual(
+					plotClass, "contains", MethodType.methodType(boolean.class, double.class, double.class));
+
+			if ("list_devices".equals(action)) {
+				long volume = ((long) maxX - minX + 1L) * ((long) maxY - minY + 1L) * ((long) maxZ - minZ + 1L);
+				boolean truncated = volume > MAX_CONTROL_SCAN_VOLUME;
+				long scanned = 0;
+				JsonArray devices = new JsonArray();
+				scanLoop:
+				for (int x = minX; x <= maxX; x++) {
+					for (int y = minY; y <= maxY; y++) {
+						for (int z = minZ; z <= maxZ; z++) {
+							if (scanned >= MAX_CONTROL_SCAN_VOLUME) {
+								truncated = true;
+								break scanLoop;
+							}
+							scanned++;
+							BlockPos pos = new BlockPos(x, y, z);
+							BlockState state = level.getBlockState(pos);
+							if (state.isAir()) continue;
+							JsonObject dev = describePlotDevice(pos, state, level.getBlockEntity(pos));
+							if (dev != null) devices.add(dev);
+						}
+					}
+				}
+				JsonObject out = new JsonObject();
+				out.addProperty("schemaVersion", 1);
+				out.addProperty("status", "ok");
+				out.addProperty("areaId", area.id());
+				out.addProperty("uuid", uuid.toString());
+				out.addProperty("action", action);
+				out.addProperty("scannedBlocks", scanned);
+				out.addProperty("truncated", truncated);
+				out.add("devices", devices);
+				return out;
+			}
+
+			if (!"set_burner".equals(action) && !"set_motor_rpm".equals(action) && !"set_lever".equals(action)) {
+				throw RpcException.badRequest("action must be \"list_devices\", \"set_burner\", \"set_motor_rpm\", or \"set_lever\".");
+			}
+			if (plotPos == null || plotPos.length != 3) {
+				throw RpcException.badRequest("plotPos [x, y, z] is required for action " + action + ".");
+			}
+			int px = plotPos[0];
+			int py = plotPos[1];
+			int pz = plotPos[2];
+			if (px < minX || px > maxX || py < minY || py > maxY || pz < minZ || pz > maxZ
+					|| !((boolean) plotContains.invoke(plot, (double) px, (double) pz))) {
+				throw new RpcException("forbidden",
+						"plotPos (" + px + "," + py + "," + pz + ") is outside SubLevel plot bounds for " + uuid + ".");
+			}
+			BlockPos pos = new BlockPos(px, py, pz);
+			BlockState state = level.getBlockState(pos);
+			BlockEntity be = level.getBlockEntity(pos);
+
+			JsonObject out = new JsonObject();
+			out.addProperty("schemaVersion", 1);
+			out.addProperty("status", "ok");
+			out.addProperty("areaId", area.id());
+			out.addProperty("uuid", uuid.toString());
+			out.addProperty("action", action);
+			out.add("plotPos", blockPosJson(pos));
+
+			if ("set_burner".equals(action)) {
+				if (signalStrength == null && targetVolume == null) {
+					throw RpcException.badRequest("set_burner requires at least one of signalStrength or targetVolume.");
+				}
+				if (signalStrength != null && (signalStrength < 0 || signalStrength > 15)) {
+					throw RpcException.badRequest("signalStrength must be between 0 and 15.");
+				}
+				if (targetVolume != null && (targetVolume < 0 || targetVolume > 5000)) {
+					throw RpcException.badRequest("targetVolume must be between 0 and 5000.");
+				}
+				Class<?> burnerClass = loadOptionalClass(PKG_AERO + "content.blocks.hot_air.hot_air_burner.HotAirBurnerBlockEntity");
+				Class<?> ventClass = loadOptionalClass(PKG_AERO + "content.blocks.hot_air.steam_vent.SteamVentBlockEntity");
+				Class<?> scrollClass = loadOptionalClass("com.simibubi.create.foundation.blockEntity.behaviour.scrollValue.ScrollValueBehaviour");
+				Class<?> gasProviderClass = loadOptionalClass(PKG_AERO + "content.blocks.hot_air.BlockEntityLiftingGasProvider");
+				if (be != null && burnerClass != null && burnerClass.isInstance(be)) {
+					if (signalStrength != null) {
+						setBooleanBlockProperty(level, pos, state, "powered", signalStrength > 0);
+						MethodHandles.publicLookup()
+								.findVirtual(burnerClass, "setSignalStrength", MethodType.methodType(void.class, int.class))
+								.invoke(be, signalStrength.intValue());
+						writePrivateField(be, "powered", signalStrength > 0);
+					}
+					if (targetVolume != null && scrollClass != null) {
+						Object behaviour = readPrivateField(be, "hotAirAmountBehaviour");
+						if (behaviour == null) throw RpcException.unavailable("hotAirAmountBehaviour unavailable on HotAirBurner.");
+						MethodHandles.publicLookup()
+								.findVirtual(scrollClass, "setValue", MethodType.methodType(void.class, int.class))
+								.invoke(behaviour, targetVolume.intValue());
+					}
+					refreshGasProvider(be, gasProviderClass);
+					JsonObject desc = describePlotDevice(pos, level.getBlockState(pos), be);
+					if (desc != null) desc.entrySet().forEach(e -> out.add(e.getKey(), e.getValue()));
+					return out;
+				}
+				if (be != null && ventClass != null && ventClass.isInstance(be)) {
+					if (signalStrength != null) {
+						setBooleanBlockProperty(level, pos, state, "powered", signalStrength > 0);
+						writePrivateField(be, "rawSignalStrength", signalStrength.intValue());
+						MethodHandles.publicLookup()
+								.findVirtual(ventClass, "updateSignal", MethodType.methodType(void.class, int.class))
+								.invoke(be, signalStrength.intValue());
+					}
+					if (targetVolume != null && scrollClass != null) {
+						Object behaviour = readPrivateField(be, "steamAmountBehaviour");
+						if (behaviour == null) throw RpcException.unavailable("steamAmountBehaviour unavailable on SteamVent.");
+						MethodHandles.publicLookup()
+								.findVirtual(scrollClass, "setValue", MethodType.methodType(void.class, int.class))
+								.invoke(behaviour, targetVolume.intValue());
+					}
+					refreshGasProvider(be, gasProviderClass);
+					JsonObject desc = describePlotDevice(pos, level.getBlockState(pos), be);
+					if (desc != null) desc.entrySet().forEach(e -> out.add(e.getKey(), e.getValue()));
+					return out;
+				}
+				throw RpcException.badRequest("Block at plotPos is not a HotAirBurner or SteamVent.");
+			}
+
+			if ("set_motor_rpm".equals(action)) {
+				if (rpm == null || rpm < -256 || rpm > 256) {
+					throw RpcException.badRequest("rpm must be an integer between -256 and 256.");
+				}
+				Class<?> motorClass = loadOptionalClass("com.simibubi.create.content.kinetics.motor.CreativeMotorBlockEntity");
+				Class<?> scrollClass = loadOptionalClass("com.simibubi.create.foundation.blockEntity.behaviour.scrollValue.ScrollValueBehaviour");
+				if (be == null || motorClass == null || !motorClass.isInstance(be) || scrollClass == null) {
+					throw RpcException.badRequest("Block at plotPos is not a CreativeMotorBlockEntity.");
+				}
+				Object behaviour = readPrivateField(be, "generatedSpeed");
+				if (behaviour == null) throw RpcException.unavailable("generatedSpeed behaviour unavailable on CreativeMotor.");
+				MethodHandles.publicLookup()
+						.findVirtual(scrollClass, "setValue", MethodType.methodType(void.class, int.class))
+						.invoke(behaviour, rpm.intValue());
+				JsonObject desc = describePlotDevice(pos, level.getBlockState(pos), be);
+				if (desc != null) desc.entrySet().forEach(e -> out.add(e.getKey(), e.getValue()));
+				return out;
+			}
+
+			if (powered == null) {
+				throw RpcException.badRequest("powered boolean is required for set_lever.");
+			}
+			if (!(state.getBlock() instanceof LeverBlock lever)) {
+				throw RpcException.badRequest("Block at plotPos is not a LeverBlock.");
+			}
+			if (state.getValue(LeverBlock.POWERED) != powered.booleanValue()) {
+				BlockState nextState = state.setValue(LeverBlock.POWERED, powered);
+				level.setBlock(pos, nextState, 3);
+				level.updateNeighborsAt(pos, lever);
+				for (Direction dir : Direction.values()) {
+					BlockPos adj = pos.relative(dir);
+					if (adj.getX() >= minX && adj.getX() <= maxX
+							&& adj.getY() >= minY && adj.getY() <= maxY
+							&& adj.getZ() >= minZ && adj.getZ() <= maxZ
+							&& (boolean) plotContains.invoke(plot, (double) adj.getX(), (double) adj.getZ())) {
+						level.updateNeighborsAt(adj, lever);
+					}
+				}
+			}
+			out.addProperty("deviceType", "lever");
+			out.addProperty("blockId", String.valueOf(BuiltInRegistries.BLOCK.getKey(lever)));
+			out.addProperty("powered", powered);
+			return out;
+		} catch (RpcException e) {
+			throw e;
+		} catch (Throwable e) {
+			throw RpcException.unavailable("Sable test control failed: " + e.getClass().getSimpleName() + ": " + e.getMessage());
+		}
+	}
+
+	private static void refreshGasProvider(BlockEntity be, Class<?> gasProviderClass) throws Throwable {
+		if (gasProviderClass != null && gasProviderClass.isInstance(be)) {
+			boolean canOutput = (boolean) MethodHandles.publicLookup()
+					.findVirtual(gasProviderClass, "canOutputGas", MethodType.methodType(boolean.class))
+					.invoke(be);
+			if (canOutput) {
+				MethodHandles.publicLookup()
+						.findVirtual(gasProviderClass, "tickBalloonLogic", MethodType.methodType(void.class))
+						.invoke(be);
+			}
+		}
+		Class<?> syncedBe = loadOptionalClass("com.simibubi.create.foundation.blockEntity.SyncedBlockEntity");
+		if (syncedBe != null && syncedBe.isInstance(be)) {
+			MethodHandles.publicLookup().findVirtual(syncedBe, "notifyUpdate", MethodType.methodType(void.class)).invoke(be);
+			MethodHandles.publicLookup().findVirtual(syncedBe, "sendData", MethodType.methodType(void.class)).invoke(be);
+		} else {
+			be.setChanged();
+		}
+	}
+
+	private static void setBooleanBlockProperty(ServerLevel level, BlockPos pos, BlockState state, String propName, boolean value) {
+		for (Property<?> p : state.getProperties()) {
+			if (p instanceof BooleanProperty bp && propName.equals(p.getName())) {
+				if (state.getValue(bp) != value) {
+					level.setBlock(pos, state.setValue(bp, value), 2);
+				}
+				return;
+			}
+		}
+	}
+
+	private static JsonObject describePlotDevice(BlockPos pos, BlockState state, BlockEntity be) {
+		String blockId = String.valueOf(BuiltInRegistries.BLOCK.getKey(state.getBlock()));
+		if (state.getBlock() instanceof LeverBlock) {
+			JsonObject row = new JsonObject();
+			row.addProperty("deviceType", "lever");
+			row.addProperty("blockId", blockId);
+			row.add("plotPos", blockPosJson(pos));
+			row.addProperty("powered", state.getValue(LeverBlock.POWERED));
+			return row;
+		}
+		if (be == null) return null;
+		try {
+			Class<?> burnerClass = loadOptionalClass(PKG_AERO + "content.blocks.hot_air.hot_air_burner.HotAirBurnerBlockEntity");
+			if (burnerClass != null && burnerClass.isInstance(be)) {
+				JsonObject row = new JsonObject();
+				row.addProperty("deviceType", "hot_air_burner");
+				row.addProperty("blockId", blockId);
+				row.add("plotPos", blockPosJson(pos));
+				row.addProperty("signalStrength", ((Number) MethodHandles.publicLookup()
+						.findVirtual(burnerClass, "getSignalStrength", MethodType.methodType(int.class)).invoke(be)).intValue());
+				Object scroll = readPrivateField(be, "hotAirAmountBehaviour");
+				if (readPrivateField(scroll, "value") instanceof Number v) row.addProperty("targetVolume", v.intValue());
+				row.addProperty("gasOutput", ((Number) MethodHandles.publicLookup()
+						.findVirtual(burnerClass, "getGasOutput", MethodType.methodType(double.class)).invoke(be)).doubleValue());
+				row.addProperty("canOutputGas", (boolean) MethodHandles.publicLookup()
+						.findVirtual(burnerClass, "canOutputGas", MethodType.methodType(boolean.class)).invoke(be));
+				Object balloon = MethodHandles.publicLookup()
+						.findVirtual(burnerClass, "getBalloon", MethodType.methodType(Class.forName(PKG_AERO + "content.blocks.hot_air.balloon.Balloon")))
+						.invoke(be);
+				row.addProperty("balloonAttached", balloon != null);
+				return row;
+			}
+			Class<?> ventClass = loadOptionalClass(PKG_AERO + "content.blocks.hot_air.steam_vent.SteamVentBlockEntity");
+			if (ventClass != null && ventClass.isInstance(be)) {
+				JsonObject row = new JsonObject();
+				row.addProperty("deviceType", "steam_vent");
+				row.addProperty("blockId", blockId);
+				row.add("plotPos", blockPosJson(pos));
+				if (readPrivateField(be, "signalStrength") instanceof Number s) row.addProperty("signalStrength", s.intValue());
+				Object scroll = readPrivateField(be, "steamAmountBehaviour");
+				if (readPrivateField(scroll, "value") instanceof Number v) row.addProperty("targetVolume", v.intValue());
+				row.addProperty("gasOutput", ((Number) MethodHandles.publicLookup()
+						.findVirtual(ventClass, "getGasOutput", MethodType.methodType(double.class)).invoke(be)).doubleValue());
+				row.addProperty("canOutputGas", (boolean) MethodHandles.publicLookup()
+						.findVirtual(ventClass, "canOutputGas", MethodType.methodType(boolean.class)).invoke(be));
+				Object balloon = MethodHandles.publicLookup()
+						.findVirtual(ventClass, "getBalloon", MethodType.methodType(Class.forName(PKG_AERO + "content.blocks.hot_air.balloon.Balloon")))
+						.invoke(be);
+				row.addProperty("balloonAttached", balloon != null);
+				return row;
+			}
+			Class<?> motorClass = loadOptionalClass("com.simibubi.create.content.kinetics.motor.CreativeMotorBlockEntity");
+			if (motorClass != null && motorClass.isInstance(be)) {
+				JsonObject row = new JsonObject();
+				row.addProperty("deviceType", "creative_motor");
+				row.addProperty("blockId", blockId);
+				row.add("plotPos", blockPosJson(pos));
+				Object scroll = readPrivateField(be, "generatedSpeed");
+				if (readPrivateField(scroll, "value") instanceof Number v) row.addProperty("rpm", v.intValue());
+				row.addProperty("generatedSpeed", ((Number) MethodHandles.publicLookup()
+						.findVirtual(motorClass, "getGeneratedSpeed", MethodType.methodType(float.class)).invoke(be)).doubleValue());
+				return row;
+			}
+			Class<?> propClass = loadOptionalClass(PKG_AERO + "content.blocks.propeller.small.BasePropellerBlockEntity");
+			if (propClass != null && propClass.isInstance(be)) {
+				JsonObject row = new JsonObject();
+				row.addProperty("deviceType", "propeller");
+				row.addProperty("blockId", blockId);
+				row.add("plotPos", blockPosJson(pos));
+				if (readPrivateField(be, "rotationSpeed") instanceof Number r) row.addProperty("rotationSpeed", r.doubleValue());
+				row.addProperty("thrust", ((Number) MethodHandles.publicLookup()
+						.findVirtual(propClass, "getThrust", MethodType.methodType(double.class)).invoke(be)).doubleValue());
+				row.addProperty("airflow", ((Number) MethodHandles.publicLookup()
+						.findVirtual(propClass, "getAirflow", MethodType.methodType(double.class)).invoke(be)).doubleValue());
+				row.addProperty("active", (boolean) MethodHandles.publicLookup()
+						.findVirtual(propClass, "isActive", MethodType.methodType(boolean.class)).invoke(be));
+				Direction dir = (Direction) MethodHandles.publicLookup()
+						.findVirtual(propClass, "getBlockDirection", MethodType.methodType(Direction.class)).invoke(be);
+				row.addProperty("direction", dir.getName());
+				return row;
+			}
+		} catch (Throwable ignored) {
+		}
+		return null;
+	}
+
+	private static Class<?> loadOptionalClass(String name) {
+		try {
+			return Class.forName(name);
+		} catch (ClassNotFoundException | LinkageError e) {
+			return null;
+		}
+	}
+
+	private static JsonArray blockPosJson(BlockPos pos) {
+		JsonArray a = new JsonArray();
+		a.add(pos.getX());
+		a.add(pos.getY());
+		a.add(pos.getZ());
+		return a;
 	}
 }
 *///?}

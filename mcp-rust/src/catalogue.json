@@ -4368,6 +4368,91 @@
       }
     },
     {
+      "method": "experimental.aeroTestControl",
+      "group": "world",
+      "tool": {
+        "name": "aero_test_control",
+        "title": "Inspect or actuate Aeronautics/Create devices in a test sublevel",
+        "description": "Needs -Dmechagent.experimentalAeroTestPrimitives=true, MECHAGENT_EXPERIMENTAL_AERO_TEST=true, accessMode=ADMIN with allowAdmin=true, unpaused AI, and WorkAreaPolicy area bounds. List controllable devices or actuate hot-air burner, steam vent, creative motor RPM, or lever state inside a test sublevel plot.",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "areaId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "description": "Authorized WorkAreaPolicy areaId."
+            },
+            "dimension": {
+              "description": "Dimension id, e.g. \"minecraft:overworld\", \"minecraft:the_nether\". Defaults to the current/overworld dimension.",
+              "type": "string",
+              "maxLength": 256
+            },
+            "uuid": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "description": "Target SubLevel UUID."
+            },
+            "action": {
+              "type": "string",
+              "enum": [
+                "list_devices",
+                "set_burner",
+                "set_motor_rpm",
+                "set_lever"
+              ]
+            },
+            "plotPos": {
+              "description": "Target device block coordinates in SubLevel plot [x, y, z].",
+              "minItems": 3,
+              "maxItems": 3,
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              }
+            },
+            "signalStrength": {
+              "description": "Burner/vent signal strength (0..15) for set_burner.",
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 15
+            },
+            "targetVolume": {
+              "description": "Burner/vent target gas volume (0..5000) for set_burner.",
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 5000
+            },
+            "rpm": {
+              "description": "Creative motor RPM (-256..256) for set_motor_rpm.",
+              "type": "integer",
+              "minimum": -256,
+              "maximum": 256
+            },
+            "powered": {
+              "description": "Lever powered state for set_lever.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "areaId",
+            "uuid",
+            "action"
+          ]
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
       "method": "experimental.aeroTestRemove",
       "group": "world",
       "tool": {

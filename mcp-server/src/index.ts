@@ -17,7 +17,7 @@ import { createRequire } from "node:module";
 import { loadConfig, type ServerConfig } from "./config.js";
 import { BridgeClient, BridgeError, BridgeUnreachableError } from "./bridge.js";
 import { defaultDiscoveryPath, Discovery } from "./discovery.js";
-import { TOOLS, EXPERIMENTAL_AERO_TOOLS, recipeTools, type ToolDef } from "./tools.js";
+import { TOOLS, EXPERIMENTAL_AERO_TOOLS, EXPERIMENTAL_AERO_TEST_TOOLS, recipeTools, type ToolDef } from "./tools.js";
 import { isLocalRequest } from "./local-request.js";
 import { drawMarks, pngSize } from "./marks.js";
 import { groupOfMethod, READONLY, servesHints } from "./toolsets.js";
@@ -111,7 +111,8 @@ function registerTools(server: McpServer, bridge: BridgeClient, supervised: Supe
       process.env.MECHAGENT_EXPERIMENTAL_LOGISTICS_CLOSURE === "true", process.env.MECHAGENT_EXPERIMENTAL_FACTORY_PLANNER === "true")
     : [];
   const experimentalAero = process.env.MECHAGENT_EXPERIMENTAL_AERO === "true" ? EXPERIMENTAL_AERO_TOOLS : [];
-  const catalogue = [...TOOLS, ...experimentalRecipes, ...experimentalAero];
+  const experimentalAeroTest = process.env.MECHAGENT_EXPERIMENTAL_AERO_TEST === "true" ? EXPERIMENTAL_AERO_TEST_TOOLS : [];
+  const catalogue = [...TOOLS, ...experimentalRecipes, ...experimentalAero, ...experimentalAeroTest];
   for (const def of catalogue as ToolDef[]) {
     if (!groups.has(groupOfMethod(def.method)) || !servesHints(groups, def.annotations)) continue;
     const config = {

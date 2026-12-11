@@ -202,7 +202,7 @@ try {
   }, 'none');
   assert.equal(unauth.httpStatus, 401);
 
-  for (const m of ['experimental.aeroTestAssemble', 'experimental.aeroTestFreeze', 'experimental.aeroTestImpulse', 'experimental.aeroTestRemove']) {
+  for (const m of ['experimental.aeroTestAssemble', 'experimental.aeroTestFreeze', 'experimental.aeroTestImpulse', 'experimental.aeroTestControl', 'experimental.aeroTestRemove']) {
     const deniedReader = await rpc(m, {}, 'reader');
     assert.equal(deniedReader.httpStatus, 403, `${m} must return 403 for readToken`);
   }
@@ -359,9 +359,167 @@ try {
     finalVz: lastC.rigidBodyWorldLinear[2],
   };
 
-  // Gate 5: Emergency stop / sandbox cleanup
+  // Gate 5: Sandbox cleanup check after Fixture C before Gates 6-7
   const rmC = await rpc('experimental.aeroTestRemove', { areaId: 'flight-sandbox', uuid: uuidC });
   assert.equal(rmC.ok, true, JSON.stringify(rmC));
+  createdUuids.pop();
+  const listMid = await rpc('experimental.aeroSublevels', { offset: 0, limit: 16 }, 'reader');
+  assert.equal(listMid.result.totalCount, 0, JSON.stringify(listMid.result));
+
+  // Gate 6: Fixture D — Hot-Air Balloon + Burner actuation & live ServerBalloon buoyancy parity
+  // 5x5x5 sealed white_envelope shell (x=14..18, y=180..184, z=14..18) with open bottom center (16,180,16) above burner (16,179,16).
+  await waitFor(/Successfully filled/i, cmd('fill 14 180 14 18 184 18 aeronautics:white_envelope'), 15000);
+  await waitFor(/Successfully filled|No blocks were filled/i, cmd('fill 15 181 15 17 183 17 minecraft:air'), 15000);
+  await waitFor(/Changed the block/, cmd('setblock 16 180 16 minecraft:air'), 15000);
+  await waitFor(/Changed the block/, cmd('setblock 16 179 16 aeronautics:adjustable_burner'), 15000);
+  cmd('sable paused false');
+  const asmD = await rpc('experimental.aeroTestAssemble', {
+    areaId: 'flight-sandbox', minX: 14, minY: 179, minZ: 14, maxX: 18, maxY: 184, maxZ: 18,
+  });
+  assert.equal(asmD.ok, true, JSON.stringify(asmD));
+  const uuidD = asmD.result.uuid;
+  createdUuids.push(uuidD);
+  await delay(200);
+
+  const devD = await rpc('experimental.aeroTestControl', {
+    areaId: 'flight-sandbox', uuid: uuidD, action: 'list_devices',
+  });
+  assert.equal(devD.ok, true, JSON.stringify(devD));
+  const burner = devD.result.devices.find(d => d.deviceType === 'hot_air_burner');
+  assert.ok(burner, `Expected hot_air_burner in devices: ${JSON.stringify(devD.result.devices)}`);
+
+  const burnOn = await rpc('experimental.aeroTestControl', {
+    areaId: 'flight-sandbox', uuid: uuidD, action: 'set_burner', plotPos: burner.plotPos, signalStrength: 15, targetVolume: 500,
+  });
+  assert.equal(burnOn.ok, true, JSON.stringify(burnOn));
+  assert.equal(burnOn.result.canOutputGas, true);
+  assert.ok(burnOn.result.gasOutput > 0);
+  await delay(650);
+
+  const stateD = await rpc('experimental.aeroSublevelState', { uuid: uuidD, includeForceGroups: true }, 'reader');
+  assert.equal(stateD.ok, true, JSON.stringify(stateD));
+  assert.equal(stateD.result.balloons.status, 'ok', JSON.stringify(stateD.result.balloons));
+  assert.ok(stateD.result.balloons.items.length >= 1, `Expected active ServerBalloon: ${JSON.stringify(stateD.result.balloons)}`);
+  const balloon = stateD.result.balloons.items[0];
+  assert.ok(balloon.capacity >= 27, `Expected balloon capacity >= 27, got ${balloon.capacity}`);
+  assert.ok(balloon.totalFilledVolume > 0, `Expected filled hot air > 0, got ${balloon.totalFilledVolume}`);
+  assert.ok(balloon.totalLift > 0, `Expected balloon totalLift > 0, got ${balloon.totalLift}`);
+  assert.equal(balloon.valid, true);
+
+  cmd('sable paused true');
+  await delay(100);
+  const frzD = await rpc('experimental.aeroTestFreeze', {
+    areaId: 'flight-sandbox', uuid: uuidD, x: 16.0, y: 175.0, z: 16.0, yaw: 0, pitch: 0, roll: 0,
+  });
+  assert.equal(frzD.ok, true, JSON.stringify(frzD));
+  const trD = (await rpc('experimental.aeroTrace', { mode: 'start', uuid: uuidD }, 'reader')).result.handle;
+  cmd('sable paused false');
+  await delay(350);
+  const samplesD = (await rpc('experimental.aeroTrace', { mode: 'sample', handle: trD, sinceSequence: 0, limit: 25 }, 'reader')).result.samples;
+  await rpc('experimental.aeroTrace', { mode: 'stop', handle: trD }, 'reader');
+  cmd('sable paused true');
+  assert.ok(samplesD.length >= 6, `Expected >= 6 balloon trace samples, got ${samplesD.length}`);
+  const firstD = samplesD[0];
+  assert.ok(firstD.rigidBodyWorldLinear[1] > -0.2743826, `Expected balloon buoyancy raising vy above freefall (-0.27438), got ${firstD.rigidBodyWorldLinear[1]}`);
+
+  const burnOff = await rpc('experimental.aeroTestControl', {
+    areaId: 'flight-sandbox', uuid: uuidD, action: 'set_burner', plotPos: burner.plotPos, signalStrength: 0,
+  });
+  assert.equal(burnOff.ok, true, JSON.stringify(burnOff));
+  assert.equal(burnOff.result.canOutputGas, false);
+  assert.equal(burnOff.result.gasOutput, 0);
+
+  const balloonForceGroup = (stateD.result.queuedForceGroups.groups || []).find(
+    g => g.substepMeanForceN && g.substepMeanForceN[1] > 0.1
+  );
+  report.gates.fixtureDBalloon = {
+    passed: true,
+    capacity: balloon.capacity,
+    totalFilledVolume: balloon.totalFilledVolume,
+    totalLift: balloon.totalLift,
+    firstSubstepVy: firstD.rigidBodyWorldLinear[1],
+    forceGroupName: balloonForceGroup ? balloonForceGroup.group : null,
+    substepMeanForceN: balloonForceGroup ? balloonForceGroup.substepMeanForceN : null,
+  };
+
+  const rmD = await rpc('experimental.aeroTestRemove', { areaId: 'flight-sandbox', uuid: uuidD });
+  assert.equal(rmD.ok, true, JSON.stringify(rmD));
+  createdUuids.pop();
+
+  // Gate 7: Fixture E — Propeller + Creative Motor + Wing Sails closed-loop thrust & flight
+  await waitFor(/Changed the block/, cmd('setblock 10 185 11 create:creative_motor[facing=north]'), 15000);
+  await waitFor(/Changed the block/, cmd('setblock 10 185 10 aeronautics:wooden_propeller[facing=north]'), 15000);
+  await waitFor(/Changed the block/, cmd('setblock 9 185 10 create:white_sail[facing=up]'), 15000);
+  await waitFor(/Changed the block/, cmd('setblock 11 185 10 create:white_sail[facing=up]'), 15000);
+  cmd('sable paused false');
+  const asmE = await rpc('experimental.aeroTestAssemble', {
+    areaId: 'flight-sandbox', minX: 9, minY: 185, minZ: 10, maxX: 11, maxY: 185, maxZ: 11,
+  });
+  assert.equal(asmE.ok, true, JSON.stringify(asmE));
+  const uuidE = asmE.result.uuid;
+  createdUuids.push(uuidE);
+  await delay(200);
+
+  const devE = await rpc('experimental.aeroTestControl', {
+    areaId: 'flight-sandbox', uuid: uuidE, action: 'list_devices',
+  });
+  assert.equal(devE.ok, true, JSON.stringify(devE));
+  const motor = devE.result.devices.find(d => d.deviceType === 'creative_motor');
+  assert.ok(motor, `Expected creative_motor in devices: ${JSON.stringify(devE.result.devices)}`);
+
+  const rpmSet = await rpc('experimental.aeroTestControl', {
+    areaId: 'flight-sandbox', uuid: uuidE, action: 'set_motor_rpm', plotPos: motor.plotPos, rpm: 128,
+  });
+  assert.equal(rpmSet.ok, true, JSON.stringify(rpmSet));
+  assert.equal(rpmSet.result.rpm, 128);
+  await delay(250);
+
+  const devEAfter = await rpc('experimental.aeroTestControl', {
+    areaId: 'flight-sandbox', uuid: uuidE, action: 'list_devices',
+  });
+  assert.equal(devEAfter.ok, true, JSON.stringify(devEAfter));
+  const prop = devEAfter.result.devices.find(d => d.deviceType === 'propeller');
+  assert.ok(prop, `Expected propeller in devices: ${JSON.stringify(devEAfter.result.devices)}`);
+  assert.equal(prop.active, true, `Expected active propeller after motor set_motor_rpm: ${JSON.stringify(prop)}`);
+  assert.ok(Math.abs(prop.thrust) > 0, `Expected non-zero propeller thrust: ${JSON.stringify(prop)}`);
+
+  cmd('sable paused true');
+  await delay(100);
+  const frzE = await rpc('experimental.aeroTestFreeze', {
+    areaId: 'flight-sandbox', uuid: uuidE, x: 10.0, y: 186.0, z: 15.0, yaw: 0, pitch: 0, roll: 0,
+  });
+  assert.equal(frzE.ok, true, JSON.stringify(frzE));
+  const trE = (await rpc('experimental.aeroTrace', { mode: 'start', uuid: uuidE }, 'reader')).result.handle;
+  cmd('sable paused false');
+  await delay(450);
+  const samplesE = (await rpc('experimental.aeroTrace', { mode: 'sample', handle: trE, sinceSequence: 0, limit: 30 }, 'reader')).result.samples;
+  await rpc('experimental.aeroTrace', { mode: 'stop', handle: trE }, 'reader');
+  const stateE = await rpc('experimental.aeroSublevelState', { uuid: uuidE, includeForceGroups: true }, 'reader');
+  cmd('sable paused true');
+
+  assert.ok(samplesE.length >= 8, `Expected >= 8 propeller craft trace samples, got ${samplesE.length}`);
+  const lastE = samplesE[samplesE.length - 1];
+  const horizSpeedE = Math.hypot(lastE.rigidBodyWorldLinear[0], lastE.rigidBodyWorldLinear[2]);
+  assert.ok(horizSpeedE > 0.2, `Expected horizontal acceleration from propeller thrust, got ${JSON.stringify(lastE.rigidBodyWorldLinear)}`);
+  const propForceGroup = (stateE.result.queuedForceGroups.groups || []).find(
+    g => g.substepMeanForceN && normVec(g.substepMeanForceN) > 0.5
+  );
+  assert.ok(propForceGroup, `Expected non-zero propeller force group: ${JSON.stringify(stateE.result.queuedForceGroups)}`);
+
+  report.gates.fixtureEPropellerCraft = {
+    passed: true,
+    rpm: 128,
+    propellerThrust: prop.thrust,
+    samples: samplesE.length,
+    finalWorldLinear: lastE.rigidBodyWorldLinear,
+    horizontalSpeed: horizSpeedE,
+    forceGroupName: propForceGroup.group,
+    substepMeanForceN: propForceGroup.substepMeanForceN,
+  };
+
+  // Final cleanup verification
+  const rmE = await rpc('experimental.aeroTestRemove', { areaId: 'flight-sandbox', uuid: uuidE });
+  assert.equal(rmE.ok, true, JSON.stringify(rmE));
   createdUuids.pop();
   const listEnd = await rpc('experimental.aeroSublevels', { offset: 0, limit: 16 }, 'reader');
   assert.equal(listEnd.result.totalCount, 0, JSON.stringify(listEnd.result));
