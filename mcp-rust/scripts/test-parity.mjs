@@ -10,7 +10,7 @@ const executable = resolve(process.argv[2] ?? join(repo, "mcp-rust/target/debug"
 const parent = join(legacy, ".test-build");
 await mkdir(parent, { recursive: true });
 const folder = await mkdtemp(join(parent, "rust-parity-"));
-const specs = ["bridge-tools", "toolsets", "script-server", "dashboard-server", "channel"];
+const specs = ["bridge-tools", "toolsets", "aero-tools", "script-server", "dashboard-server", "channel"];
 
 try {
   for (const name of specs) {

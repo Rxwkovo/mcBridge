@@ -66,6 +66,7 @@ public final class InfoHandlers {
 			create.addProperty("networkUnit", "SU");
 			create.addProperty("meterBoundary", platform.supportsFactoryMeter() ? "create_depot_to_vanilla_hopper" : "unsupported");
 			out.add("create", create);
+			out.add("aero", dev.mcpfabric.adapters.AeroAdapterProvider.describe(platform));
 			out.add("registeredRpcMethods", router.methodNames());
 			JsonObject access = new JsonObject();
 			access.addProperty("accessMode", config.accessMode);

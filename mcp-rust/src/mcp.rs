@@ -52,6 +52,9 @@ struct Export {
     instructions: String,
     untrusted_notice: String,
     tools: Vec<Definition>,
+    aero_tools: Vec<Definition>,
+    #[serde(default)]
+    aero_test_tools: Vec<Definition>,
     experiments: BTreeMap<String, Vec<usize>>,
     variants: Vec<Definition>,
     agent_instructions: String,
@@ -66,6 +69,7 @@ enum LocalTool {
     Agent,
     Script,
     Dashboard,
+    Aero,
 }
 
 #[derive(Deserialize)]
@@ -166,6 +170,12 @@ impl Catalogue {
                 );
             }
         }
+        if is_true("MECHAGENT_EXPERIMENTAL_AERO") {
+            definitions.extend(export.aero_tools);
+        }
+        if is_true("MECHAGENT_EXPERIMENTAL_AERO_TEST") && !readonly {
+            definitions.extend(export.aero_test_tools);
+        }
         let mut entries = BTreeMap::new();
         let mut order = Vec::new();
         let mut scriptable = BTreeMap::new();
@@ -217,6 +227,7 @@ impl Catalogue {
                 }
                 LocalTool::Script => scripts_enabled && (!def.needs_runtime || agent_enabled),
                 LocalTool::Dashboard => dashboard_enabled,
+                LocalTool::Aero => is_true("MECHAGENT_EXPERIMENTAL_AERO"),
             };
             if served {
                 let schema = Value::Object((*def.tool.input_schema).clone());
@@ -776,6 +787,10 @@ impl ServerHandler for Mcp {
                         }
                     }
                 }
+                LocalTool::Aero => mcbridge::aero::tools::dispatch(name, &args)
+                    .and_then(|v| Ok(serde_json::to_string_pretty(&v)?))
+                    .map(text_result)
+                    .unwrap_or_else(local_error),
             }
         } else {
             tool_error(format!("Tool {name} not found"))

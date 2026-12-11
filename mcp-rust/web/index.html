@@ -3,57 +3,232 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="dark">
-  <title>mcBridge · 工厂监控</title>
+  <meta name="color-scheme" content="light">
+  <title>mcBridge · 动力与工厂监控台</title>
+  <link rel="icon" href="/favicon.ico">
   <link rel="stylesheet" href="/style.css">
   <script src="/app.js" defer></script>
 </head>
 <body>
-  <header class="topbar">
-    <div class="brand"><span class="brand-mark" aria-hidden="true"></span><span>mcBridge</span><span class="brand-tail">工厂监控</span></div>
-    <div class="connection"><span id="connection-light" class="lamp"></span><span id="connection-text">正在连接</span><time id="sample-time">等待采样</time></div>
-  </header>
-  <main class="workspace">
-    <aside class="rail" aria-label="监控范围">
-      <div class="rail-header"><h2>监控范围</h2><span id="monitor-count" class="counter">—</span></div>
-      <div id="monitor-list" class="list"></div>
-      <div class="rail-header network-header"><h2>动力网络</h2><span id="network-count" class="counter">—</span></div>
-      <div id="network-list" class="list"></div>
-      <p id="game-version" class="version"></p>
-    </aside>
-    <section class="main">
-      <div class="heading"><div><h1>工厂总览</h1><p id="scope">从 Minecraft 获取实时数据</p></div><button id="refresh" class="button" type="button">刷新</button></div>
-      <div class="metrics" aria-label="实时指标">
-        <div class="metric"><h2>观测设备</h2><p id="device-count">—</p><small>已采样点位</small></div>
-        <div class="metric"><h2>应力消耗</h2><p id="stress">—</p><small id="capacity">容量未观测</small></div>
-        <div class="metric"><h2>最高绝对转速</h2><p id="rpm">—</p><small>已观测动力设备</small></div>
-        <div class="metric"><h2>实测边界流量</h2><p id="throughput">—</p><small id="meter-caption">需要已配置的计量器</small></div>
+  <div class="app-layout">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-badge" aria-hidden="true">
+          <svg viewBox="0 0 24 24" class="brand-icon">
+            <path d="M4 17.5 12 5.5l8 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="12" cy="12.5" r="2.75" fill="none" stroke="currentColor" stroke-width="1.8"/>
+            <line x1="4" y1="17.5" x2="20" y2="17.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+        </div>
+        <span class="brand-name">mcBridge 监控台</span>
       </div>
-      <div class="panel diagram">
-        <div class="panel-header"><div><h2>设备与动力拓扑</h2><p>按世界 X / Z 投影</p></div><div class="controls"><select id="dimension" aria-label="维度"></select><button id="zoom-out" class="button icon" aria-label="缩小">−</button><button id="zoom-in" class="button icon" aria-label="放大">+</button><button id="fit" class="button">适配</button></div></div>
-        <div id="graph-frame" class="graph-frame"><canvas id="graph" aria-label="设备位置和已观察的动力连线"></canvas><p id="graph-empty" class="empty">等待设备采样</p></div>
-        <div class="diagram-foot"><span><i class="key live"></i>动力关系</span><span><i class="key flow"></i>计量器交付边界</span><span><i class="key point"></i>设备点位</span><span id="topology-count"></span></div>
+
+      <div class="telemetry-bar">
+        <div class="status-pill" id="connection-pill">
+          <span id="connection-light" class="lamp lamp-connecting"></span>
+          <span id="connection-text" class="status-label">正在连接遥测服务</span>
+        </div>
+        <span class="telemetry-sep" aria-hidden="true"></span>
+        <div class="meta-item">
+          <span class="meta-label">采样时间</span>
+          <time id="sample-time" class="meta-val mono">等待采样</time>
+        </div>
+        <span class="telemetry-sep hide-on-mobile" aria-hidden="true"></span>
+        <div class="meta-item hide-on-mobile">
+          <span class="meta-label">节奏</span>
+          <span id="cadence" class="meta-val">本地采集</span>
+        </div>
+        <span class="telemetry-sep hide-on-mobile" aria-hidden="true"></span>
+        <div class="meta-item hide-on-mobile">
+          <span class="meta-label">环境</span>
+          <span id="game-version" class="meta-val">—</span>
+        </div>
       </div>
-      <div class="panel trends">
-        <div class="panel-header"><div><h2>历史趋势</h2><p>按采样墙钟时间显示</p></div><div class="controls"><select id="series" aria-label="指标"></select><select id="range" aria-label="时间范围"><option value="900000">15 分钟</option><option value="3600000">1 小时</option><option value="0">全部保留样本</option></select></div></div>
-        <div class="chart-frame"><canvas id="chart" aria-label="时间序列曲线"></canvas><p id="trend-empty" class="empty">等待历史样本</p></div>
+
+      <div class="topbar-actions">
+        <button id="refresh" class="button btn-primary" type="button" title="立即刷新遥测数据">
+          <svg class="icon-svg" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+            <path d="M8 3a5 5 0 1 0 4.546 2.914.5.5 0 0 1 .908-.417A6 6 0 1 1 8 2v1z"/>
+            <path d="M8 4.466V.534a.25.25 0 0 1 .41-.192l2.36 1.966c.12.1.12.284 0 .384L8.41 4.658A.25.25 0 0 1 8 4.466z"/>
+          </svg>
+          <span>刷新数据</span>
+        </button>
       </div>
-    </section>
-    <aside class="detail" aria-label="设备详情与异常">
-      <div class="panel detail-panel">
-        <div class="panel-header"><h2>设备详情</h2></div>
-        <div class="detail-body"><select id="devices" aria-label="设备"></select><div id="device-detail" class="device-detail"></div></div>
-      </div>
-      <div class="panel alerts-panel">
-        <div class="panel-header"><h2>异常与采集提示</h2><span id="alert-count" class="counter">—</span></div>
-        <div id="alerts" class="alerts"></div>
-      </div>
-      <div class="panel meter-panel">
-        <div class="panel-header"><h2>生产边界计量</h2></div>
-        <div id="meters" class="alerts"></div>
-      </div>
-    </aside>
-  </main>
-  <footer><span>数据源 · Minecraft Bridge</span><span id="cadence">本地采集</span></footer>
+    </header>
+
+    <main class="workspace">
+      <aside class="rail" aria-label="监控区域与动力网络">
+        <section class="panel rail-section">
+          <div class="panel-header">
+            <h2>监控区域</h2>
+            <span id="monitor-count" class="counter">0</span>
+          </div>
+          <div id="monitor-list" class="list scroll-area"></div>
+        </section>
+
+        <section class="panel rail-section network-section">
+          <div class="panel-header">
+            <h2>动力网络</h2>
+            <div class="panel-header-tools">
+              <button id="clear-network-filter" class="tag-btn" type="button" hidden>重置</button>
+              <span id="network-count" class="counter">0</span>
+            </div>
+          </div>
+          <div id="network-list" class="list scroll-area"></div>
+        </section>
+      </aside>
+
+      <section class="main">
+        <div class="heading">
+          <h1>工厂总览</h1>
+          <p id="scope" class="scope-desc">从 Minecraft 模组获取实时动力网络与生产边界状态</p>
+        </div>
+
+        <div class="metrics" aria-label="关键指标">
+          <div class="metric">
+            <div class="metric-head">
+              <h2>设备点位</h2>
+            </div>
+            <p id="device-count" class="metric-num">—</p>
+            <p class="metric-caption">已采样活跃设备</p>
+          </div>
+
+          <div class="metric">
+            <div class="metric-head">
+              <h2>应力消耗</h2>
+              <span id="stress-percent" class="metric-badge">—% 负荷</span>
+            </div>
+            <p id="stress" class="metric-num">—</p>
+            <div class="stress-bar-track" aria-hidden="true">
+              <div id="stress-bar" class="stress-bar-fill"></div>
+            </div>
+            <p id="capacity" class="metric-caption">容量未观测</p>
+          </div>
+
+          <div class="metric">
+            <div class="metric-head">
+              <h2>最高转速</h2>
+            </div>
+            <p id="rpm" class="metric-num">—</p>
+            <p class="metric-caption">动力传动峰值</p>
+          </div>
+
+          <div class="metric">
+            <div class="metric-head">
+              <h2>边界流量</h2>
+            </div>
+            <p id="throughput" class="metric-num">—</p>
+            <p id="meter-caption" class="metric-caption">需要已配置的计量器</p>
+          </div>
+        </div>
+
+        <section class="panel diagram">
+          <div class="panel-header">
+            <div>
+              <h2>设备与动力拓扑</h2>
+              <p class="panel-sub">世界坐标 X / Z 正交投影，可拖拽平移、滚轮缩放或点击节点查看详情</p>
+            </div>
+            <div class="controls">
+              <label for="dimension" class="sr-only">维度切换</label>
+              <select id="dimension" class="select-sm" aria-label="维度"></select>
+              <div class="button-group">
+                <button id="zoom-out" class="button icon-btn" type="button" aria-label="缩小" title="缩小">−</button>
+                <button id="zoom-in" class="button icon-btn" type="button" aria-label="放大" title="放大">+</button>
+                <button id="fit" class="button btn-tool" type="button" title="居中适配全部点位">适配居中</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="graph-frame" class="graph-frame">
+            <canvas id="graph" aria-label="设备位置和已观察的动力连线"></canvas>
+
+            <div class="compass-hud" aria-hidden="true">N (-Z)</div>
+            <div class="zoom-hud" id="zoom-hud">100%</div>
+            <div id="graph-tooltip" class="graph-tooltip" hidden></div>
+
+            <div id="graph-empty" class="empty-state">
+              <strong id="graph-empty-title">等待拓扑采样</strong>
+              <p id="graph-empty-desc">已连接本地服务，等待 Minecraft 遥测数据传入…</p>
+            </div>
+          </div>
+
+          <div class="diagram-foot">
+            <div class="legend-group">
+              <span class="legend-item"><i class="key live"></i>动力传动</span>
+              <span class="legend-item"><i class="key flow"></i>物料边界</span>
+              <span class="legend-item"><i class="key point"></i>正常设备</span>
+              <span class="legend-item"><i class="key overstressed"></i>过载或停转</span>
+            </div>
+            <span id="topology-count" class="topology-count"></span>
+          </div>
+        </section>
+
+        <section class="panel trends">
+          <div class="panel-header">
+            <div>
+              <h2>时序趋势</h2>
+              <p class="panel-sub">按壁钟时间对齐历史样本，采样缺口处自动断开</p>
+            </div>
+            <div class="controls">
+              <label for="series" class="sr-only">监控指标</label>
+              <select id="series" class="select-sm select-series" aria-label="指标"></select>
+              <label for="range" class="sr-only">时间范围</label>
+              <select id="range" class="select-sm" aria-label="时间范围">
+                <option value="900000">过去 15 分钟</option>
+                <option value="3600000">过去 1 小时</option>
+                <option value="0">全部样本</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="chart-frame">
+            <div id="chart-stats" class="chart-stats-bar">
+              <span>当前 <strong id="chart-cur-val" class="mono">—</strong></span>
+              <span>峰值 <strong id="chart-max-val" class="mono">—</strong></span>
+              <span>最低 <strong id="chart-min-val" class="mono">—</strong></span>
+            </div>
+            <canvas id="chart" aria-label="时间序列曲线"></canvas>
+            <div id="trend-empty" class="empty-state chart-empty">
+              <p>暂无时序样本数据</p>
+            </div>
+          </div>
+        </section>
+      </section>
+
+      <aside class="detail" aria-label="设备详情与诊断">
+        <section class="panel detail-panel">
+          <div class="panel-header">
+            <h2>设备详情</h2>
+          </div>
+          <div class="detail-body">
+            <div class="device-picker-box">
+              <label for="device-search" class="sr-only">过滤设备</label>
+              <input id="device-search" type="search" placeholder="搜索设备名称或坐标..." class="search-input" autocomplete="off" spellcheck="false">
+              <label for="devices" class="sr-only">选择设备</label>
+              <select id="devices" class="select-device" aria-label="设备列表"></select>
+            </div>
+            <div id="device-detail" class="device-detail"></div>
+          </div>
+        </section>
+
+        <section class="panel alerts-panel">
+          <div class="panel-header">
+            <h2>告警与提示</h2>
+            <span id="alert-count" class="counter">0</span>
+          </div>
+          <div id="alerts" class="alerts scroll-area"></div>
+        </section>
+
+        <section class="panel meter-panel">
+          <div class="panel-header">
+            <h2>生产计量</h2>
+          </div>
+          <div id="meters" class="meters-container scroll-area"></div>
+        </section>
+      </aside>
+    </main>
+
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  </div>
 </body>
 </html>

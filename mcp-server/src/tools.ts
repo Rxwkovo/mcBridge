@@ -151,6 +151,14 @@ const dimensionOpt = {
     .describe('Dimension id, e.g. "minecraft:overworld", "minecraft:the_nether". Defaults to the current/overworld dimension.'),
 };
 
+const boundedDimensionOpt = {
+  dimension: z
+    .string()
+    .max(256)
+    .optional()
+    .describe('Dimension id, e.g. "minecraft:overworld", "minecraft:the_nether". Defaults to the current/overworld dimension.'),
+};
+
 const playerRef = {
   player: z
     .string()
@@ -1001,5 +1009,380 @@ export const TOOLS: ToolDef[] = [
     },
     annotations: READ,
     untrusted: true,
+  },
+];
+
+/** Opt-in Sable / Aeronautics read-only telemetry tools gated behind MECHAGENT_EXPERIMENTAL_AERO=true. */
+export const EXPERIMENTAL_AERO_TOOLS: ToolDef[] = [
+  {
+    name: "get_aero_catalog",
+    method: "experimental.aeroCatalog",
+    title: "Read Sable & Aeronautics physics catalog",
+    description:
+      "Needs -Dmechagent.experimentalAeroTelemetry=true, MECHAGENT_EXPERIMENTAL_AERO=true, enableVision and enableRegistryRead. Read Sable 2.0.4 and Create: Aeronautics / Simulated 1.3.3 physics catalog on NeoForge 1.21.1: substep clock, dimension gravity/air density/pressure curve metadata, addon config constants, and optional per-block mass/aerodynamics properties (max 64 blockIds). Fails closed with status metadata when Sable or expected mod versions are absent.",
+    inputSchema: {
+      ...boundedDimensionOpt,
+      blockIds: z
+        .array(z.string().max(256))
+        .max(64)
+        .optional()
+        .describe('Optional block registry IDs to inspect (max 64), e.g. ["aeronautics:sail"].'),
+    },
+    annotations: READ,
+    untrusted: true,
+  },
+  {
+    name: "list_aero_sublevels",
+    method: "experimental.aeroSublevels",
+    title: "List Sable sublevels in dimension",
+    description:
+      "Needs -Dmechagent.experimentalAeroTelemetry=true, MECHAGENT_EXPERIMENTAL_AERO=true and enableVision. Page live Sable ServerSubLevel entries in a dimension (pose, bounding box, world velocity, mass/inertia summary, and untrusted user/mod-authored names). Fails closed when Sable is absent or unverified.",
+    inputSchema: {
+      ...boundedDimensionOpt,
+      offset: z.number().int().min(0).max(65535).optional().describe("Pagination offset (>= 0, default 0)."),
+      limit: z.number().int().min(1).max(64).optional().describe("Maximum sublevels to return (1..64, default 32)."),
+    },
+    annotations: READ,
+    untrusted: true,
+  },
+  {
+    name: "inspect_aero_sublevel_state",
+    method: "experimental.aeroSublevelState",
+    title: "Inspect Sable sublevel physics state",
+    description:
+      "Needs -Dmechagent.experimentalAeroTelemetry=true, MECHAGENT_EXPERIMENTAL_AERO=true and enableVision. Read instantaneous sublevel pose, world/local center of mass, effective mass and full 3x3 inertia tensor, linear/angular velocity, logical-vs-world point velocity samples (max 16 samplePoints), active point forces, and queued force groups separately from direct impulses (which do not appear in queuedForceGroups). Never mutates physics or enables force tracking.",
+    inputSchema: {
+      ...boundedDimensionOpt,
+      uuid: z.string().uuid().describe("SubLevel UUID from list_aero_sublevels."),
+      samplePoints: z
+        .array(z.object(vec3()))
+        .max(16)
+        .optional()
+        .describe("Optional logical sublevel coordinates to evaluate world transform and point velocity (max 16)."),
+    },
+    annotations: READ,
+    untrusted: true,
+  },
+  {
+    name: "trace_aero_sublevel",
+    method: "experimental.aeroTrace",
+    title: "Read native Sable substep trace",
+    description:
+      'Needs -Dmechagent.experimentalAeroTelemetry=true, MECHAGENT_EXPERIMENTAL_AERO=true and enableVision. Manage a bounded read-only trace lease attached to native Sable post-substep physics events (never treats Minecraft server ticks as substeps). mode="start" requires uuid (returns a 43-char handle, 30s TTL); mode="sample" requires handle and returns up to limit substep frames after sinceSequence; mode="stop" releases handle.',
+    inputSchema: {
+      mode: z.enum(["start", "sample", "stop"]).describe("Trace action: start a lease for uuid, sample captured native substep frames for handle, or stop handle."),
+      ...boundedDimensionOpt,
+      uuid: z.string().uuid().optional().describe('SubLevel UUID (required when mode="start").'),
+      handle: z.string().length(43).optional().describe('43-character trace handle returned by mode="start" (required when mode="sample" or mode="stop").'),
+      sinceSequence: z
+        .number()
+        .int()
+        .min(0)
+        .max(Number.MAX_SAFE_INTEGER)
+        .optional()
+        .describe('Return samples with sequence strictly greater than this cursor (mode="sample", default 0).'),
+      limit: z
+        .number()
+        .int()
+        .min(1)
+        .max(200)
+        .optional()
+        .describe('Maximum substep samples to return per call (mode="sample", 1..200, default 100).'),
+    },
+    annotations: READ,
+    untrusted: true,
+  },
+];
+
+export interface LocalToolDef {
+  name: string;
+  title: string;
+  description: string;
+  inputSchema: z.ZodRawShape;
+  annotations: ToolAnnotations;
+}
+
+const finiteVec3 = () => z.array(z.number().finite()).length(3);
+const finiteMat3 = () => z.array(finiteVec3()).length(3);
+const finiteQuat = () =>
+  z.object({
+    x: z.number().finite(),
+    y: z.number().finite(),
+    z: z.number().finite(),
+    w: z.number().finite(),
+  });
+
+const aeroMassElementSchema = z.object({
+  mass: z.number().finite().nonnegative(),
+  center_plot: finiteVec3(),
+  inertia_at_center_plot: finiteMat3(),
+});
+
+const aeroMassPropertiesSchema = z.object({
+  mass: z.number().finite().positive(),
+  center_plot: finiteVec3(),
+  inertia_plot: finiteMat3(),
+  inverse_inertia_plot: finiteMat3(),
+});
+
+const aeroAircraftSchema = z.object({
+  mass: aeroMassPropertiesSchema.optional().describe("Pre-resolved Plot-space mass properties."),
+  mass_elements: z
+    .array(aeroMassElementSchema)
+    .min(1)
+    .max(512)
+    .optional()
+    .describe("Plot-space elements aggregated automatically if `mass` is omitted."),
+  sails: z
+    .array(
+      z.object({
+        pos_plot: finiteVec3(),
+        normal_plot: finiteVec3(),
+        k_parallel: z.number().finite().optional(),
+        k_0: z.number().finite().optional(),
+        k_lift: z.number().finite().optional(),
+        symmetric: z.boolean().optional(),
+      })
+    )
+    .max(512)
+    .optional(),
+  propellers: z
+    .array(
+      z.object({
+        pos_plot: finiteVec3(),
+        block_axis_plot: finiteVec3(),
+        thrust_dir_plot: finiteVec3(),
+        max_thrust: z.number().finite().nonnegative(),
+        inflow_factor: z.number().finite().nonnegative(),
+      })
+    )
+    .max(128)
+    .optional(),
+  balloons: z
+    .array(
+      z.object({
+        center_plot: finiteVec3(),
+        lift_factor: z.number().finite(),
+        capacity: z.number().finite().nonnegative(),
+        second_moment_plot: finiteMat3(),
+      })
+    )
+    .max(128)
+    .optional(),
+  floating_blocks: z
+    .array(
+      z.object({
+        pos_plot: finiteVec3(),
+        lift_force: z.number().finite(),
+        drag_coeff: z.number().finite().nonnegative(),
+        scale_with_pressure: z.boolean().optional(),
+      })
+    )
+    .max(512)
+    .optional(),
+});
+
+const aeroAtmosphereSchema = z.object({
+  gravity_world: finiteVec3().optional(),
+  universal_drag: z.number().finite().nonnegative().optional(),
+  knots: z
+    .array(
+      z.object({
+        altitude: z.number().finite(),
+        value: z.number().finite().nonnegative(),
+        slope: z.number().finite(),
+      })
+    )
+    .min(1)
+    .max(128)
+    .optional(),
+});
+
+const aeroFlightStateSchema = z.object({
+  pos_world: finiteVec3(),
+  orient: finiteQuat().optional(),
+  vel_world: finiteVec3().optional(),
+  omega_world: finiteVec3().optional(),
+});
+
+const aeroControlsSchema = z.object({
+  throttle: z.number().finite().min(0).max(1).optional(),
+});
+
+/** Opt-in local Rust aero physics solver & 6-DoF simulator tools gated behind MECHAGENT_EXPERIMENTAL_AERO=true. */
+export const EXPERIMENTAL_AERO_SOLVER_TOOLS: LocalToolDef[] = [
+  {
+    name: "aero_evaluate_static",
+    title: "Evaluate Sable static aerodynamic balance",
+    description:
+      "Needs MECHAGENT_EXPERIMENTAL_AERO=true. Clean-room static force/torque evaluation matching Sable physics (including universal_drag steady-state balance), returning net world force, net plot torque, and per-subsystem impulse breakdown.",
+    inputSchema: {
+      aircraft: aeroAircraftSchema,
+      atmosphere: aeroAtmosphereSchema.optional(),
+      state: aeroFlightStateSchema,
+      inputs: aeroControlsSchema.optional(),
+      dt: z.number().finite().positive().max(1).optional().describe("Substep seconds (default 0.025)."),
+    },
+    annotations: READ,
+  },
+  {
+    name: "aero_solve_trim",
+    title: "Solve Sable hover or cruise trim",
+    description:
+      'Needs MECHAGENT_EXPERIMENTAL_AERO=true. Solve hover throttle or level-cruise pitch/throttle trim and longitudinal static pitch stability derivative d(tau_x)/d(pitch).',
+    inputSchema: {
+      mode: z.enum(["hover", "cruise"]),
+      aircraft: aeroAircraftSchema,
+      atmosphere: aeroAtmosphereSchema.optional(),
+      altitude: z.number().finite(),
+      orient: finiteQuat().optional().describe('Plot->World orientation for mode="hover".'),
+      forward_speed: z.number().finite().nonnegative().optional().describe('Target forward speed along -Z in m/s for mode="cruise".'),
+    },
+    annotations: READ,
+  },
+  {
+    name: "aero_simulate",
+    title: "Run offline 6-DoF Sable flight simulation",
+    description:
+      "Needs MECHAGENT_EXPERIMENTAL_AERO=true. Run clean-room 40 Hz 6-DoF rigid-body simulation with implicit midpoint gyroscopic integration, Hermite pressure splines, and Sable sail/propeller/balloon/floating-block models (capped at 4000 substeps).",
+    inputSchema: {
+      aircraft: aeroAircraftSchema,
+      atmosphere: aeroAtmosphereSchema.optional(),
+      initial_state: aeroFlightStateSchema.optional(),
+      inputs: aeroControlsSchema.optional(),
+      sim_config: z
+        .object({
+          substeps_per_tick: z.number().int().min(1).max(10).optional(),
+          ticks: z.number().int().min(1).max(2000).optional(),
+          max_substeps: z.number().int().min(1).max(4000).optional(),
+          sample_stride: z.number().int().min(1).max(4000).optional(),
+        })
+        .optional(),
+    },
+    annotations: READ,
+  },
+  {
+    name: "aero_optimize_layout",
+    title: "Optimize Sable aircraft layout and trim",
+    description:
+      "Needs MECHAGENT_EXPERIMENTAL_AERO=true. Evaluate up to 256 wing/tail/propeller/balloon candidates against trim, longitudinal static stability, added mass, and 1s perturbation checks, returning ranked explainable candidates and uncertainty notes.",
+    inputSchema: {
+      objective: z.enum(["hover_min_throttle", "cruise_min_throttle", "cruise_max_stability_margin"]),
+      design_space: z.object({
+        hull_elements: z.array(aeroMassElementSchema).min(1).max(512),
+        altitude: z.number().finite().optional(),
+        forward_speed: z.number().finite().nonnegative().optional(),
+        wing_sail_counts: z.array(z.number().int().min(0).max(64)).max(16).optional(),
+        wing_z_offsets: z.array(z.number().finite()).max(16).optional(),
+        tail_sail_counts: z.array(z.number().int().min(0).max(64)).max(16).optional(),
+        tail_z_arms: z.array(z.number().finite().nonnegative()).max(16).optional(),
+        propeller_max_thrusts: z.array(z.number().finite().positive()).max(16).optional(),
+        balloon_lift_factors: z.array(z.number().finite().nonnegative()).max(16).optional(),
+        sail_unit_mass: z.number().finite().nonnegative().optional(),
+        propeller_unit_mass: z.number().finite().nonnegative().optional(),
+        balloon_mass_per_lift: z.number().finite().nonnegative().optional(),
+        top_k: z.number().int().min(1).max(5).optional(),
+      }),
+      constraints: z
+        .object({
+          min_stability_margin: z.number().finite().nonnegative().optional(),
+          max_pitch_deg: z.number().finite().positive().max(30).optional(),
+          max_throttle: z.number().finite().min(0).max(1).optional(),
+          max_added_mass: z.number().finite().nonnegative().optional(),
+        })
+        .optional(),
+      atmosphere: aeroAtmosphereSchema.optional(),
+    },
+    annotations: READ,
+  },
+];
+
+/** Triple-gated flight sandbox test primitives gated behind MECHAGENT_EXPERIMENTAL_AERO_TEST=true + ADMIN + WorkAreaPolicy. */
+export const EXPERIMENTAL_AERO_TEST_TOOLS: ToolDef[] = [
+  {
+    name: "aero_test_assemble",
+    method: "experimental.aeroTestAssemble",
+    title: "Assemble bounded Sable test sublevel",
+    description:
+      "Needs -Dmechagent.experimentalAeroTestPrimitives=true, MECHAGENT_EXPERIMENTAL_AERO_TEST=true, accessMode=ADMIN with allowAdmin=true, unpaused AI, and WorkAreaPolicy area bounds. Assemble non-air blocks in [min..max] (max 512 volume) inside areaId into a physics sublevel.",
+    inputSchema: {
+      areaId: z.string().min(1).max(128).describe("Authorized WorkAreaPolicy areaId."),
+      ...boundedDimensionOpt,
+      minX: z.number().int(),
+      minY: z.number().int(),
+      minZ: z.number().int(),
+      maxX: z.number().int(),
+      maxY: z.number().int(),
+      maxZ: z.number().int(),
+    },
+    annotations: WRITE,
+  },
+  {
+    name: "aero_test_freeze",
+    method: "experimental.aeroTestFreeze",
+    title: "Teleport and zero-velocity freeze a test sublevel",
+    description:
+      "Needs -Dmechagent.experimentalAeroTestPrimitives=true, MECHAGENT_EXPERIMENTAL_AERO_TEST=true, accessMode=ADMIN with allowAdmin=true, and WorkAreaPolicy area bounds. Teleport sublevel inside areaId and cancel linear/angular velocity, returning residuals.",
+    inputSchema: {
+      areaId: z.string().min(1).max(128).describe("Authorized WorkAreaPolicy areaId."),
+      ...boundedDimensionOpt,
+      uuid: z.string().uuid().describe("Target SubLevel UUID."),
+      x: z.number().finite().optional(),
+      y: z.number().finite().optional(),
+      z: z.number().finite().optional(),
+      yaw: z.number().finite().optional().describe("Degrees."),
+      pitch: z.number().finite().optional().describe("Degrees."),
+      roll: z.number().finite().optional().describe("Degrees."),
+    },
+    annotations: ACT,
+  },
+  {
+    name: "aero_test_impulse",
+    method: "experimental.aeroTestImpulse",
+    title: "Apply bounded test impulse to a sublevel",
+    description:
+      "Needs -Dmechagent.experimentalAeroTestPrimitives=true, MECHAGENT_EXPERIMENTAL_AERO_TEST=true, accessMode=ADMIN with allowAdmin=true, and WorkAreaPolicy area bounds. Apply plot or world impulse (max norm 500) to sublevel inside areaId and return before/after/delta velocities.",
+    inputSchema: {
+      areaId: z.string().min(1).max(128).describe("Authorized WorkAreaPolicy areaId."),
+      ...boundedDimensionOpt,
+      uuid: z.string().uuid().describe("Target SubLevel UUID."),
+      space: z.enum(["plot", "world"]).optional().describe('Coordinate space for impulse vectors (default "plot").'),
+      linear: finiteVec3().optional().describe("Linear impulse [x, y, z]."),
+      angular: finiteVec3().optional().describe("Angular impulse [x, y, z]."),
+      wake: z.boolean().optional(),
+    },
+    annotations: ACT,
+  },
+  {
+    name: "aero_test_control",
+    method: "experimental.aeroTestControl",
+    title: "Inspect or actuate Aeronautics/Create devices in a test sublevel",
+    description:
+      "Needs -Dmechagent.experimentalAeroTestPrimitives=true, MECHAGENT_EXPERIMENTAL_AERO_TEST=true, accessMode=ADMIN with allowAdmin=true, unpaused AI, and WorkAreaPolicy area bounds. List controllable devices or actuate hot-air burner, steam vent, creative motor RPM, or lever state inside a test sublevel plot.",
+    inputSchema: {
+      areaId: z.string().min(1).max(128).describe("Authorized WorkAreaPolicy areaId."),
+      ...boundedDimensionOpt,
+      uuid: z.string().uuid().describe("Target SubLevel UUID."),
+      action: z.enum(["list_devices", "set_burner", "set_motor_rpm", "set_lever"]),
+      plotPos: z.array(z.number().int()).length(3).optional().describe("Target device block coordinates in SubLevel plot [x, y, z]."),
+      signalStrength: z.number().int().min(0).max(15).optional().describe("Burner/vent signal strength (0..15) for set_burner."),
+      targetVolume: z.number().int().min(0).max(5000).optional().describe("Burner/vent target gas volume (0..5000) for set_burner."),
+      rpm: z.number().int().min(-256).max(256).optional().describe("Creative motor RPM (-256..256) for set_motor_rpm."),
+      powered: z.boolean().optional().describe("Lever powered state for set_lever."),
+    },
+    annotations: ACT,
+  },
+  {
+    name: "aero_test_remove",
+    method: "experimental.aeroTestRemove",
+    title: "Remove a test sublevel cleanly",
+    description:
+      "Needs -Dmechagent.experimentalAeroTestPrimitives=true, MECHAGENT_EXPERIMENTAL_AERO_TEST=true, accessMode=ADMIN with allowAdmin=true, and WorkAreaPolicy area bounds. Remove a sublevel whose pose lies inside areaId.",
+    inputSchema: {
+      areaId: z.string().min(1).max(128).describe("Authorized WorkAreaPolicy areaId."),
+      ...boundedDimensionOpt,
+      uuid: z.string().uuid().describe("Target SubLevel UUID to remove."),
+    },
+    annotations: WRITE,
   },
 ];

@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 // Runs against the compiled server: npm run build first (npm test does).
 import { AGENT_TOOLS } from "../dist/agent/tools.js";
 import { SCRIPT_TOOLS } from "../dist/script/tools.js";
-import { TOOLS, recipeTools, EXPERIMENTAL_PRODUCTION_TOOLS, EXECUTION_EVIDENCE_TOOL, MATERIAL_PROVENANCE_TOOL } from "../dist/tools.js";
+import { TOOLS, EXPERIMENTAL_AERO_TOOLS, EXPERIMENTAL_AERO_SOLVER_TOOLS, EXPERIMENTAL_AERO_TEST_TOOLS, recipeTools, EXPERIMENTAL_PRODUCTION_TOOLS, EXECUTION_EVIDENCE_TOOL, MATERIAL_PROVENANCE_TOOL } from "../dist/tools.js";
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
@@ -125,9 +125,49 @@ test("factory plans and fluid closure have independent experimental gates", () =
   assert.ok(recipeTools(true, true, true, true).find(t => t.name === "trace_material_provenance").inputSchema.fluidId);
 });
 
+test("experimental aero telemetry RPCs stay opt-in, gated, read-only, and preserve the default catalogue", () => {
+  const aeroMethods = [...registeredMethods()].filter((m) => m.startsWith("experimental.aero") && !m.startsWith("experimental.aeroTest")).sort();
+  assert.deepEqual(aeroMethods, [
+    "experimental.aeroCatalog",
+    "experimental.aeroSublevelState",
+    "experimental.aeroSublevels",
+    "experimental.aeroTrace",
+  ]);
+  const entry = readFileSync(join(repoRoot, "src", "main", "java", "dev", "mcpfabric", "neoforge", "NeoForgeEntrypoint.java"), "utf8");
+  assert.match(entry, /AeroTelemetryHandlers\.enabled\(\)/);
+  assert.match(entry, /AeroTestHandlers\.enabled\(\)/);
+  const handlers = readFileSync(join(repoRoot, "src", "main", "java", "dev", "mcpfabric", "neoforge", "AeroTelemetryHandlers.java"), "utf8");
+  assert.match(handlers, /Boolean\.getBoolean\("mechagent\.experimentalAeroTelemetry"\)/);
+  const testHandlers = readFileSync(join(repoRoot, "src", "main", "java", "dev", "mcpfabric", "neoforge", "AeroTestHandlers.java"), "utf8");
+  assert.match(testHandlers, /Boolean\.getBoolean\("mechagent\.experimentalAeroTestPrimitives"\)/);
+  const readAccess = readFileSync(join(repoRoot, "src", "main", "java", "dev", "mcpfabric", "bridge", "ReadAccess.java"), "utf8");
+  assert.deepEqual(EXPERIMENTAL_AERO_TOOLS.map((t) => t.method).sort(), aeroMethods);
+  for (const tool of EXPERIMENTAL_AERO_TOOLS) {
+    assert.ok(!TOOLS.includes(tool), `${tool.name} must stay out of default TOOLS`);
+    assert.ok(readAccess.includes('"' + tool.method + '"'), `${tool.method} must be in ReadAccess`);
+    assert.equal(tool.annotations.readOnlyHint, true);
+    assert.equal(tool.annotations.destructiveHint, false);
+    assert.equal(tool.annotations.idempotentHint, true);
+    assert.equal(tool.annotations.openWorldHint, false);
+    assert.equal(tool.untrusted, true);
+  }
+  const aeroTestMethods = [...registeredMethods()].filter((m) => m.startsWith("experimental.aeroTest")).sort();
+  assert.deepEqual(EXPERIMENTAL_AERO_TEST_TOOLS.map((t) => t.method).sort(), aeroTestMethods);
+  for (const tool of EXPERIMENTAL_AERO_TEST_TOOLS) {
+    assert.ok(!TOOLS.includes(tool), `${tool.name} must stay out of default TOOLS`);
+    assert.ok(!readAccess.includes('"' + tool.method + '"'), `${tool.method} must NEVER be in ReadAccess`);
+    assert.equal(tool.annotations.readOnlyHint, false);
+  }
+});
+
 test("tool names are unique across the bridge, agent and script tools", () => {
-  const names = [...TOOLS, ...AGENT_TOOLS, ...SCRIPT_TOOLS].map((tool) => tool.name);
+  const names = [...TOOLS, ...AGENT_TOOLS, ...SCRIPT_TOOLS, ...EXPERIMENTAL_AERO_TOOLS, ...EXPERIMENTAL_AERO_SOLVER_TOOLS, ...EXPERIMENTAL_AERO_TEST_TOOLS].map((tool) => tool.name);
   assert.equal(new Set(names).size, names.length);
+  for (const tool of EXPERIMENTAL_AERO_SOLVER_TOOLS) {
+    assert.ok(!TOOLS.some((t) => t.name === tool.name), `${tool.name} must stay out of default TOOLS`);
+    assert.equal(tool.annotations.readOnlyHint, true);
+    assert.equal(tool.annotations.destructiveHint, false);
+  }
 });
 
 test("the read-only token allows exactly the methods of the read-only bridge tools", () => {
