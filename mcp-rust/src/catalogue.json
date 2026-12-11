@@ -6491,6 +6491,1184 @@
       }
     },
     {
+      "type": "aero",
+      "tool": {
+        "name": "aero_evaluate_static",
+        "title": "Evaluate Sable static aerodynamic balance",
+        "description": "Needs MECHAGENT_EXPERIMENTAL_AERO=true. Clean-room static force/torque evaluation matching Sable physics (including universal_drag steady-state balance), returning net world force, net plot torque, and per-subsystem impulse breakdown.",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "aircraft": {
+              "type": "object",
+              "properties": {
+                "mass": {
+                  "description": "Pre-resolved Plot-space mass properties.",
+                  "type": "object",
+                  "properties": {
+                    "mass": {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    },
+                    "center_plot": {
+                      "minItems": 3,
+                      "maxItems": 3,
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      }
+                    },
+                    "inertia_plot": {
+                      "minItems": 3,
+                      "maxItems": 3,
+                      "type": "array",
+                      "items": {
+                        "minItems": 3,
+                        "maxItems": 3,
+                        "type": "array",
+                        "items": {
+                          "type": "number"
+                        }
+                      }
+                    },
+                    "inverse_inertia_plot": {
+                      "minItems": 3,
+                      "maxItems": 3,
+                      "type": "array",
+                      "items": {
+                        "minItems": 3,
+                        "maxItems": 3,
+                        "type": "array",
+                        "items": {
+                          "type": "number"
+                        }
+                      }
+                    }
+                  },
+                  "required": [
+                    "mass",
+                    "center_plot",
+                    "inertia_plot",
+                    "inverse_inertia_plot"
+                  ]
+                },
+                "mass_elements": {
+                  "description": "Plot-space elements aggregated automatically if `mass` is omitted.",
+                  "minItems": 1,
+                  "maxItems": 512,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "mass": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "center_plot": {
+                        "minItems": 3,
+                        "maxItems": 3,
+                        "type": "array",
+                        "items": {
+                          "type": "number"
+                        }
+                      },
+                      "inertia_at_center_plot": {
+                        "minItems": 3,
+                        "maxItems": 3,
+                        "type": "array",
+                        "items": {
+                          "minItems": 3,
+                          "maxItems": 3,
+                          "type": "array",
+                          "items": {
+                            "type": "number"
+                          }
+                        }
+                      }
+                    },
+                    "required": [
+                      "mass",
+                      "center_plot",
+                      "inertia_at_center_plot"
+                    ]
+                  }
+                },
+                "sails": {
+                  "maxItems": 512,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "pos_plot": {
+                        "minItems": 3,
+                        "maxItems": 3,
+                        "type": "array",
+                        "items": {
+                          "type": "number"
+                        }
+                      },
+                      "normal_plot": {
+                        "minItems": 3,
+                        "maxItems": 3,
+                        "type": "array",
+                        "items": {
+                          "type": "number"
+                        }
+                      },
+                      "k_parallel": {
+                        "type": "number"
+                      },
+                      "k_0": {
+                        "type": "number"
+                      },
+                      "k_lift": {
+                        "type": "number"
+                      },
+                      "symmetric": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "pos_plot",
+                      "normal_plot"
+                    ]
+                  }
+                },
+                "propellers": {
+                  "maxItems": 128,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "pos_plot": {
+                        "minItems": 3,
+                        "maxItems": 3,
+                        "type": "array",
+                        "items": {
+                          "type": "number"
+                        }
+                      },
+                      "block_axis_plot": {
+                        "minItems": 3,
+                        "maxItems": 3,
+                        "type": "array",
+                        "items": {
+                          "type": "number"
+                        }
+                      },
+                      "thrust_dir_plot": {
+                        "minItems": 3,
+                        "maxItems": 3,
+                        "type": "array",
+                        "items": {
+                          "type": "number"
+                        }
+                      },
+                      "max_thrust": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "inflow_factor": {
+                        "type": "number",
+                        "minimum": 0
+                      }
+                    },
+                    "required": [
+                      "pos_plot",
+                      "block_axis_plot",
+                      "thrust_dir_plot",
+                      "max_thrust",
+                      "inflow_factor"
+                    ]
+                  }
+                },
+                "balloons": {
+                  "maxItems": 128,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "center_plot": {
+                        "minItems": 3,
+                        "maxItems": 3,
+                        "type": "array",
+                        "items": {
+                          "type": "number"
+                        }
+                      },
+                      "lift_factor": {
+                        "type": "number"
+                      },
+                      "capacity": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "second_moment_plot": {
+                        "minItems": 3,
+                        "maxItems": 3,
+                        "type": "array",
+                        "items": {
+                          "minItems": 3,
+                          "maxItems": 3,
+                          "type": "array",
+                          "items": {
+                            "type": "number"
+                          }
+                        }
+                      }
+                    },
+                    "required": [
+                      "center_plot",
+                      "lift_factor",
+                      "capacity",
+                      "second_moment_plot"
+                    ]
+                  }
+                },
+                "floating_blocks": {
+                  "maxItems": 512,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "pos_plot": {
+                        "minItems": 3,
+                        "maxItems": 3,
+                        "type": "array",
+                        "items": {
+                          "type": "number"
+                        }
+                      },
+                      "lift_force": {
+                        "type": "number"
+                      },
+                      "drag_coeff": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "scale_with_pressure": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "pos_plot",
+                      "lift_force",
+                      "drag_coeff"
+                    ]
+                  }
+                }
+              }
+            },
+            "atmosphere": {
+              "type": "object",
+              "properties": {
+                "gravity_world": {
+                  "minItems": 3,
+                  "maxItems": 3,
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  }
+                },
+                "universal_drag": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "knots": {
+                  "minItems": 1,
+                  "maxItems": 128,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "altitude": {
+                        "type": "number"
+                      },
+                      "value": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "slope": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "altitude",
+                      "value",
+                      "slope"
+                    ]
+                  }
+                }
+              }
+            },
+            "state": {
+              "type": "object",
+              "properties": {
+                "pos_world": {
+                  "minItems": 3,
+                  "maxItems": 3,
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  }
+                },
+                "orient": {
+                  "type": "object",
+                  "properties": {
+                    "x": {
+                      "type": "number"
+                    },
+                    "y": {
+                      "type": "number"
+                    },
+                    "z": {
+                      "type": "number"
+                    },
+                    "w": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "x",
+                    "y",
+                    "z",
+                    "w"
+                  ]
+                },
+                "vel_world": {
+                  "minItems": 3,
+                  "maxItems": 3,
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  }
+                },
+                "omega_world": {
+                  "minItems": 3,
+                  "maxItems": 3,
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  }
+                }
+              },
+              "required": [
+                "pos_world"
+              ]
+            },
+            "inputs": {
+              "type": "object",
+              "properties": {
+                "throttle": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                }
+              }
+            },
+            "dt": {
+              "description": "Substep seconds (default 0.025).",
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 1
+            }
+          },
+          "required": [
+            "aircraft",
+            "state"
+          ]
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "type": "aero",
+      "tool": {
+        "name": "aero_solve_trim",
+        "title": "Solve Sable hover or cruise trim",
+        "description": "Needs MECHAGENT_EXPERIMENTAL_AERO=true. Solve hover throttle or level-cruise pitch/throttle trim and longitudinal static pitch stability derivative d(tau_x)/d(pitch).",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "mode": {
+              "type": "string",
+              "enum": [
+                "hover",
+                "cruise"
+              ]
+            },
+            "aircraft": {
+              "type": "object",
+              "properties": {
+                "mass": {
+                  "description": "Pre-resolved Plot-space mass properties.",
+                  "type": "object",
+                  "properties": {
+                    "mass": {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    },
+                    "center_plot": {
+                      "minItems": 3,
+                      "maxItems": 3,
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      }
+                    },
+                    "inertia_plot": {
+                      "minItems": 3,
+                      "maxItems": 3,
+                      "type": "array",
+                      "items": {
+                        "minItems": 3,
+                        "maxItems": 3,
+                        "type": "array",
+                        "items": {
+                          "type": "number"
+                        }
+                      }
+                    },
+                    "inverse_inertia_plot": {
+                      "minItems": 3,
+                      "maxItems": 3,
+                      "type": "array",
+                      "items": {
+                        "minItems": 3,
+                        "maxItems": 3,
+                        "type": "array",
+                        "items": {
+                          "type": "number"
+                        }
+                      }
+                    }
+                  },
+                  "required": [
+                    "mass",
+                    "center_plot",
+                    "inertia_plot",
+                    "inverse_inertia_plot"
+                  ]
+                },
+                "mass_elements": {
+                  "description": "Plot-space elements aggregated automatically if `mass` is omitted.",
+                  "minItems": 1,
+                  "maxItems": 512,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "mass": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "center_plot": {
+                        "minItems": 3,
+                        "maxItems": 3,
+                        "type": "array",
+                        "items": {
+                          "type": "number"
+                        }
+                      },
+                      "inertia_at_center_plot": {
+                        "minItems": 3,
+                        "maxItems": 3,
+                        "type": "array",
+                        "items": {
+                          "minItems": 3,
+                          "maxItems": 3,
+                          "type": "array",
+                          "items": {
+                            "type": "number"
+                          }
+                        }
+                      }
+                    },
+                    "required": [
+                      "mass",
+                      "center_plot",
+                      "inertia_at_center_plot"
+                    ]
+                  }
+                },
+                "sails": {
+                  "maxItems": 512,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "pos_plot": {
+                        "minItems": 3,
+                        "maxItems": 3,
+                        "type": "array",
+                        "items": {
+                          "type": "number"
+                        }
+                      },
+                      "normal_plot": {
+                        "minItems": 3,
+                        "maxItems": 3,
+                        "type": "array",
+                        "items": {
+                          "type": "number"
+                        }
+                      },
+                      "k_parallel": {
+                        "type": "number"
+                      },
+                      "k_0": {
+                        "type": "number"
+                      },
+                      "k_lift": {
+                        "type": "number"
+                      },
+                      "symmetric": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "pos_plot",
+                      "normal_plot"
+                    ]
+                  }
+                },
+                "propellers": {
+                  "maxItems": 128,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "pos_plot": {
+                        "minItems": 3,
+                        "maxItems": 3,
+                        "type": "array",
+                        "items": {
+                          "type": "number"
+                        }
+                      },
+                      "block_axis_plot": {
+                        "minItems": 3,
+                        "maxItems": 3,
+                        "type": "array",
+                        "items": {
+                          "type": "number"
+                        }
+                      },
+                      "thrust_dir_plot": {
+                        "minItems": 3,
+                        "maxItems": 3,
+                        "type": "array",
+                        "items": {
+                          "type": "number"
+                        }
+                      },
+                      "max_thrust": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "inflow_factor": {
+                        "type": "number",
+                        "minimum": 0
+                      }
+                    },
+                    "required": [
+                      "pos_plot",
+                      "block_axis_plot",
+                      "thrust_dir_plot",
+                      "max_thrust",
+                      "inflow_factor"
+                    ]
+                  }
+                },
+                "balloons": {
+                  "maxItems": 128,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "center_plot": {
+                        "minItems": 3,
+                        "maxItems": 3,
+                        "type": "array",
+                        "items": {
+                          "type": "number"
+                        }
+                      },
+                      "lift_factor": {
+                        "type": "number"
+                      },
+                      "capacity": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "second_moment_plot": {
+                        "minItems": 3,
+                        "maxItems": 3,
+                        "type": "array",
+                        "items": {
+                          "minItems": 3,
+                          "maxItems": 3,
+                          "type": "array",
+                          "items": {
+                            "type": "number"
+                          }
+                        }
+                      }
+                    },
+                    "required": [
+                      "center_plot",
+                      "lift_factor",
+                      "capacity",
+                      "second_moment_plot"
+                    ]
+                  }
+                },
+                "floating_blocks": {
+                  "maxItems": 512,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "pos_plot": {
+                        "minItems": 3,
+                        "maxItems": 3,
+                        "type": "array",
+                        "items": {
+                          "type": "number"
+                        }
+                      },
+                      "lift_force": {
+                        "type": "number"
+                      },
+                      "drag_coeff": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "scale_with_pressure": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "pos_plot",
+                      "lift_force",
+                      "drag_coeff"
+                    ]
+                  }
+                }
+              }
+            },
+            "atmosphere": {
+              "type": "object",
+              "properties": {
+                "gravity_world": {
+                  "minItems": 3,
+                  "maxItems": 3,
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  }
+                },
+                "universal_drag": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "knots": {
+                  "minItems": 1,
+                  "maxItems": 128,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "altitude": {
+                        "type": "number"
+                      },
+                      "value": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "slope": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "altitude",
+                      "value",
+                      "slope"
+                    ]
+                  }
+                }
+              }
+            },
+            "altitude": {
+              "type": "number"
+            },
+            "orient": {
+              "description": "Plot->World orientation for mode=\"hover\".",
+              "type": "object",
+              "properties": {
+                "x": {
+                  "type": "number"
+                },
+                "y": {
+                  "type": "number"
+                },
+                "z": {
+                  "type": "number"
+                },
+                "w": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "x",
+                "y",
+                "z",
+                "w"
+              ]
+            },
+            "forward_speed": {
+              "description": "Target forward speed along -Z in m/s for mode=\"cruise\".",
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "mode",
+            "aircraft",
+            "altitude"
+          ]
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "type": "aero",
+      "tool": {
+        "name": "aero_simulate",
+        "title": "Run offline 6-DoF Sable flight simulation",
+        "description": "Needs MECHAGENT_EXPERIMENTAL_AERO=true. Run clean-room 40 Hz 6-DoF rigid-body simulation with implicit midpoint gyroscopic integration, Hermite pressure splines, and Sable sail/propeller/balloon/floating-block models (capped at 4000 substeps).",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "aircraft": {
+              "type": "object",
+              "properties": {
+                "mass": {
+                  "description": "Pre-resolved Plot-space mass properties.",
+                  "type": "object",
+                  "properties": {
+                    "mass": {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    },
+                    "center_plot": {
+                      "minItems": 3,
+                      "maxItems": 3,
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      }
+                    },
+                    "inertia_plot": {
+                      "minItems": 3,
+                      "maxItems": 3,
+                      "type": "array",
+                      "items": {
+                        "minItems": 3,
+                        "maxItems": 3,
+                        "type": "array",
+                        "items": {
+                          "type": "number"
+                        }
+                      }
+                    },
+                    "inverse_inertia_plot": {
+                      "minItems": 3,
+                      "maxItems": 3,
+                      "type": "array",
+                      "items": {
+                        "minItems": 3,
+                        "maxItems": 3,
+                        "type": "array",
+                        "items": {
+                          "type": "number"
+                        }
+                      }
+                    }
+                  },
+                  "required": [
+                    "mass",
+                    "center_plot",
+                    "inertia_plot",
+                    "inverse_inertia_plot"
+                  ]
+                },
+                "mass_elements": {
+                  "description": "Plot-space elements aggregated automatically if `mass` is omitted.",
+                  "minItems": 1,
+                  "maxItems": 512,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "mass": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "center_plot": {
+                        "minItems": 3,
+                        "maxItems": 3,
+                        "type": "array",
+                        "items": {
+                          "type": "number"
+                        }
+                      },
+                      "inertia_at_center_plot": {
+                        "minItems": 3,
+                        "maxItems": 3,
+                        "type": "array",
+                        "items": {
+                          "minItems": 3,
+                          "maxItems": 3,
+                          "type": "array",
+                          "items": {
+                            "type": "number"
+                          }
+                        }
+                      }
+                    },
+                    "required": [
+                      "mass",
+                      "center_plot",
+                      "inertia_at_center_plot"
+                    ]
+                  }
+                },
+                "sails": {
+                  "maxItems": 512,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "pos_plot": {
+                        "minItems": 3,
+                        "maxItems": 3,
+                        "type": "array",
+                        "items": {
+                          "type": "number"
+                        }
+                      },
+                      "normal_plot": {
+                        "minItems": 3,
+                        "maxItems": 3,
+                        "type": "array",
+                        "items": {
+                          "type": "number"
+                        }
+                      },
+                      "k_parallel": {
+                        "type": "number"
+                      },
+                      "k_0": {
+                        "type": "number"
+                      },
+                      "k_lift": {
+                        "type": "number"
+                      },
+                      "symmetric": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "pos_plot",
+                      "normal_plot"
+                    ]
+                  }
+                },
+                "propellers": {
+                  "maxItems": 128,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "pos_plot": {
+                        "minItems": 3,
+                        "maxItems": 3,
+                        "type": "array",
+                        "items": {
+                          "type": "number"
+                        }
+                      },
+                      "block_axis_plot": {
+                        "minItems": 3,
+                        "maxItems": 3,
+                        "type": "array",
+                        "items": {
+                          "type": "number"
+                        }
+                      },
+                      "thrust_dir_plot": {
+                        "minItems": 3,
+                        "maxItems": 3,
+                        "type": "array",
+                        "items": {
+                          "type": "number"
+                        }
+                      },
+                      "max_thrust": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "inflow_factor": {
+                        "type": "number",
+                        "minimum": 0
+                      }
+                    },
+                    "required": [
+                      "pos_plot",
+                      "block_axis_plot",
+                      "thrust_dir_plot",
+                      "max_thrust",
+                      "inflow_factor"
+                    ]
+                  }
+                },
+                "balloons": {
+                  "maxItems": 128,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "center_plot": {
+                        "minItems": 3,
+                        "maxItems": 3,
+                        "type": "array",
+                        "items": {
+                          "type": "number"
+                        }
+                      },
+                      "lift_factor": {
+                        "type": "number"
+                      },
+                      "capacity": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "second_moment_plot": {
+                        "minItems": 3,
+                        "maxItems": 3,
+                        "type": "array",
+                        "items": {
+                          "minItems": 3,
+                          "maxItems": 3,
+                          "type": "array",
+                          "items": {
+                            "type": "number"
+                          }
+                        }
+                      }
+                    },
+                    "required": [
+                      "center_plot",
+                      "lift_factor",
+                      "capacity",
+                      "second_moment_plot"
+                    ]
+                  }
+                },
+                "floating_blocks": {
+                  "maxItems": 512,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "pos_plot": {
+                        "minItems": 3,
+                        "maxItems": 3,
+                        "type": "array",
+                        "items": {
+                          "type": "number"
+                        }
+                      },
+                      "lift_force": {
+                        "type": "number"
+                      },
+                      "drag_coeff": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "scale_with_pressure": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "pos_plot",
+                      "lift_force",
+                      "drag_coeff"
+                    ]
+                  }
+                }
+              }
+            },
+            "atmosphere": {
+              "type": "object",
+              "properties": {
+                "gravity_world": {
+                  "minItems": 3,
+                  "maxItems": 3,
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  }
+                },
+                "universal_drag": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "knots": {
+                  "minItems": 1,
+                  "maxItems": 128,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "altitude": {
+                        "type": "number"
+                      },
+                      "value": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "slope": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "altitude",
+                      "value",
+                      "slope"
+                    ]
+                  }
+                }
+              }
+            },
+            "initial_state": {
+              "type": "object",
+              "properties": {
+                "pos_world": {
+                  "minItems": 3,
+                  "maxItems": 3,
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  }
+                },
+                "orient": {
+                  "type": "object",
+                  "properties": {
+                    "x": {
+                      "type": "number"
+                    },
+                    "y": {
+                      "type": "number"
+                    },
+                    "z": {
+                      "type": "number"
+                    },
+                    "w": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "x",
+                    "y",
+                    "z",
+                    "w"
+                  ]
+                },
+                "vel_world": {
+                  "minItems": 3,
+                  "maxItems": 3,
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  }
+                },
+                "omega_world": {
+                  "minItems": 3,
+                  "maxItems": 3,
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  }
+                }
+              },
+              "required": [
+                "pos_world"
+              ]
+            },
+            "inputs": {
+              "type": "object",
+              "properties": {
+                "throttle": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                }
+              }
+            },
+            "sim_config": {
+              "type": "object",
+              "properties": {
+                "substeps_per_tick": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 10
+                },
+                "ticks": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 2000
+                },
+                "max_substeps": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 4000
+                },
+                "sample_stride": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 4000
+                }
+              }
+            }
+          },
+          "required": [
+            "aircraft"
+          ]
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
       "type": "dashboard",
       "tool": {
         "name": "open_dashboard",

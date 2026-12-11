@@ -1,7 +1,7 @@
 import { createRequire } from "node:module";
 import { readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { EXPERIMENTAL_AERO_TOOLS, TOOLS, recipeTools } from "../../mcp-server/dist/tools.js";
+import { EXPERIMENTAL_AERO_SOLVER_TOOLS, EXPERIMENTAL_AERO_TOOLS, TOOLS, recipeTools } from "../../mcp-server/dist/tools.js";
 import { groupOfMethod, TOOL_GROUPS, TOOL_PROFILES } from "../../mcp-server/dist/toolsets.js";
 import { UNTRUSTED_NOTICE, UNTRUSTED_INSTRUCTIONS } from "../../mcp-server/dist/untrusted.js";
 import { AGENT_TOOLS } from "../../mcp-server/dist/agent/tools.js";
@@ -66,6 +66,7 @@ const instructionText = name => {
 const extensions = [
   ...AGENT_TOOLS.map(def => local("agent", def)),
   ...SCRIPT_TOOLS.map(def => local("script", def)),
+  ...EXPERIMENTAL_AERO_SOLVER_TOOLS.map(def => local("aero", def)),
   ...appTools.map(tool => ({ type: "dashboard", tool })),
 ];
 const output = JSON.stringify({

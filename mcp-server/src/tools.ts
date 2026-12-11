@@ -1093,3 +1093,172 @@ export const EXPERIMENTAL_AERO_TOOLS: ToolDef[] = [
     untrusted: true,
   },
 ];
+
+export interface LocalToolDef {
+  name: string;
+  title: string;
+  description: string;
+  inputSchema: z.ZodRawShape;
+  annotations: ToolAnnotations;
+}
+
+const finiteVec3 = () => z.array(z.number().finite()).length(3);
+const finiteMat3 = () => z.array(finiteVec3()).length(3);
+const finiteQuat = () =>
+  z.object({
+    x: z.number().finite(),
+    y: z.number().finite(),
+    z: z.number().finite(),
+    w: z.number().finite(),
+  });
+
+const aeroMassElementSchema = z.object({
+  mass: z.number().finite().nonnegative(),
+  center_plot: finiteVec3(),
+  inertia_at_center_plot: finiteMat3(),
+});
+
+const aeroMassPropertiesSchema = z.object({
+  mass: z.number().finite().positive(),
+  center_plot: finiteVec3(),
+  inertia_plot: finiteMat3(),
+  inverse_inertia_plot: finiteMat3(),
+});
+
+const aeroAircraftSchema = z.object({
+  mass: aeroMassPropertiesSchema.optional().describe("Pre-resolved Plot-space mass properties."),
+  mass_elements: z
+    .array(aeroMassElementSchema)
+    .min(1)
+    .max(512)
+    .optional()
+    .describe("Plot-space elements aggregated automatically if `mass` is omitted."),
+  sails: z
+    .array(
+      z.object({
+        pos_plot: finiteVec3(),
+        normal_plot: finiteVec3(),
+        k_parallel: z.number().finite().optional(),
+        k_0: z.number().finite().optional(),
+        k_lift: z.number().finite().optional(),
+        symmetric: z.boolean().optional(),
+      })
+    )
+    .max(512)
+    .optional(),
+  propellers: z
+    .array(
+      z.object({
+        pos_plot: finiteVec3(),
+        block_axis_plot: finiteVec3(),
+        thrust_dir_plot: finiteVec3(),
+        max_thrust: z.number().finite().nonnegative(),
+        inflow_factor: z.number().finite().nonnegative(),
+      })
+    )
+    .max(128)
+    .optional(),
+  balloons: z
+    .array(
+      z.object({
+        center_plot: finiteVec3(),
+        lift_factor: z.number().finite(),
+        capacity: z.number().finite().nonnegative(),
+        second_moment_plot: finiteMat3(),
+      })
+    )
+    .max(128)
+    .optional(),
+  floating_blocks: z
+    .array(
+      z.object({
+        pos_plot: finiteVec3(),
+        lift_force: z.number().finite(),
+        drag_coeff: z.number().finite().nonnegative(),
+        scale_with_pressure: z.boolean().optional(),
+      })
+    )
+    .max(512)
+    .optional(),
+});
+
+const aeroAtmosphereSchema = z.object({
+  gravity_world: finiteVec3().optional(),
+  universal_drag: z.number().finite().nonnegative().optional(),
+  knots: z
+    .array(
+      z.object({
+        altitude: z.number().finite(),
+        value: z.number().finite().nonnegative(),
+        slope: z.number().finite(),
+      })
+    )
+    .min(1)
+    .max(128)
+    .optional(),
+});
+
+const aeroFlightStateSchema = z.object({
+  pos_world: finiteVec3(),
+  orient: finiteQuat().optional(),
+  vel_world: finiteVec3().optional(),
+  omega_world: finiteVec3().optional(),
+});
+
+const aeroControlsSchema = z.object({
+  throttle: z.number().finite().min(0).max(1).optional(),
+});
+
+/** Opt-in local Rust aero physics solver & 6-DoF simulator tools gated behind MECHAGENT_EXPERIMENTAL_AERO=true. */
+export const EXPERIMENTAL_AERO_SOLVER_TOOLS: LocalToolDef[] = [
+  {
+    name: "aero_evaluate_static",
+    title: "Evaluate Sable static aerodynamic balance",
+    description:
+      "Needs MECHAGENT_EXPERIMENTAL_AERO=true. Clean-room static force/torque evaluation matching Sable physics (including universal_drag steady-state balance), returning net world force, net plot torque, and per-subsystem impulse breakdown.",
+    inputSchema: {
+      aircraft: aeroAircraftSchema,
+      atmosphere: aeroAtmosphereSchema.optional(),
+      state: aeroFlightStateSchema,
+      inputs: aeroControlsSchema.optional(),
+      dt: z.number().finite().positive().max(1).optional().describe("Substep seconds (default 0.025)."),
+    },
+    annotations: READ,
+  },
+  {
+    name: "aero_solve_trim",
+    title: "Solve Sable hover or cruise trim",
+    description:
+      'Needs MECHAGENT_EXPERIMENTAL_AERO=true. Solve hover throttle or level-cruise pitch/throttle trim and longitudinal static pitch stability derivative d(tau_x)/d(pitch).',
+    inputSchema: {
+      mode: z.enum(["hover", "cruise"]),
+      aircraft: aeroAircraftSchema,
+      atmosphere: aeroAtmosphereSchema.optional(),
+      altitude: z.number().finite(),
+      orient: finiteQuat().optional().describe('Plot->World orientation for mode="hover".'),
+      forward_speed: z.number().finite().nonnegative().optional().describe('Target forward speed along -Z in m/s for mode="cruise".'),
+    },
+    annotations: READ,
+  },
+  {
+    name: "aero_simulate",
+    title: "Run offline 6-DoF Sable flight simulation",
+    description:
+      "Needs MECHAGENT_EXPERIMENTAL_AERO=true. Run clean-room 40 Hz 6-DoF rigid-body simulation with implicit midpoint gyroscopic integration, Hermite pressure splines, and Sable sail/propeller/balloon/floating-block models (capped at 4000 substeps).",
+    inputSchema: {
+      aircraft: aeroAircraftSchema,
+      atmosphere: aeroAtmosphereSchema.optional(),
+      initial_state: aeroFlightStateSchema.optional(),
+      inputs: aeroControlsSchema.optional(),
+      sim_config: z
+        .object({
+          substeps_per_tick: z.number().int().min(1).max(10).optional(),
+          ticks: z.number().int().min(1).max(2000).optional(),
+          max_substeps: z.number().int().min(1).max(4000).optional(),
+          sample_stride: z.number().int().min(1).max(4000).optional(),
+        })
+        .optional(),
+    },
+    annotations: READ,
+  },
+];

@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 // Runs against the compiled server: npm run build first (npm test does).
 import { AGENT_TOOLS } from "../dist/agent/tools.js";
 import { SCRIPT_TOOLS } from "../dist/script/tools.js";
-import { TOOLS, EXPERIMENTAL_AERO_TOOLS, recipeTools, EXPERIMENTAL_PRODUCTION_TOOLS, EXECUTION_EVIDENCE_TOOL, MATERIAL_PROVENANCE_TOOL } from "../dist/tools.js";
+import { TOOLS, EXPERIMENTAL_AERO_TOOLS, EXPERIMENTAL_AERO_SOLVER_TOOLS, recipeTools, EXPERIMENTAL_PRODUCTION_TOOLS, EXECUTION_EVIDENCE_TOOL, MATERIAL_PROVENANCE_TOOL } from "../dist/tools.js";
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
@@ -151,8 +151,13 @@ test("experimental aero telemetry RPCs stay opt-in, gated, read-only, and preser
 });
 
 test("tool names are unique across the bridge, agent and script tools", () => {
-  const names = [...TOOLS, ...AGENT_TOOLS, ...SCRIPT_TOOLS, ...EXPERIMENTAL_AERO_TOOLS].map((tool) => tool.name);
+  const names = [...TOOLS, ...AGENT_TOOLS, ...SCRIPT_TOOLS, ...EXPERIMENTAL_AERO_TOOLS, ...EXPERIMENTAL_AERO_SOLVER_TOOLS].map((tool) => tool.name);
   assert.equal(new Set(names).size, names.length);
+  for (const tool of EXPERIMENTAL_AERO_SOLVER_TOOLS) {
+    assert.ok(!TOOLS.some((t) => t.name === tool.name), `${tool.name} must stay out of default TOOLS`);
+    assert.equal(tool.annotations.readOnlyHint, true);
+    assert.equal(tool.annotations.destructiveHint, false);
+  }
 });
 
 test("the read-only token allows exactly the methods of the read-only bridge tools", () => {

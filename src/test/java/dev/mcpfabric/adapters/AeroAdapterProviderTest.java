@@ -16,6 +16,10 @@ class AeroAdapterProviderTest {
 			"neoforge", "21.1.248", "create", "6.0.10", "sable", "2.0.4",
 			"sablecompanion", "1.6.0", "aeronautics", "1.3.3", "simulated", "1.3.3");
 
+	private static final Map<String, String> SKYEXPLORER_PACK = Map.of(
+			"neoforge", "21.1.248", "create", "6.0.10", "sable", "2.0.5",
+			"sablecompanion", "1.6.0", "aeronautics", "1.3.2", "simulated", "1.3.2");
+
 	private static Platform platform(String loader, String mc, Map<String, String> mods) {
 		return new Platform() {
 			@Override public String loader() { return loader; }
@@ -28,10 +32,12 @@ class AeroAdapterProviderTest {
 	}
 
 	@Test void acceptsThePublishedNativeFixturePack() {
-		Platform fixture = platform("neoforge", "1.21.1", RELEASES);
-		assertEquals("detected", AeroAdapterProvider.status(fixture));
-		assertTrue(AeroAdapterProvider.isVerifiedRuntime(fixture));
-		assertFalse(AeroAdapterProvider.describe(fixture).get("writePrimitivesEnabled").getAsBoolean());
+		for (Map<String, String> pack : new Map[]{RELEASES, SKYEXPLORER_PACK}) {
+			Platform fixture = platform("neoforge", "1.21.1", pack);
+			assertEquals("detected", AeroAdapterProvider.status(fixture));
+			assertTrue(AeroAdapterProvider.isVerifiedRuntime(fixture));
+			assertFalse(AeroAdapterProvider.describe(fixture).get("writePrimitivesEnabled").getAsBoolean());
+		}
 	}
 
 	@Test void rejectsMissingOrUntestedVersions() {
@@ -41,6 +47,10 @@ class AeroAdapterProviderTest {
 		assertEquals("sable_not_loaded", AeroAdapterProvider.status(platform("neoforge", "1.21.1", Map.of())));
 		assertEquals("unsupported_pack", AeroAdapterProvider.status(platform("neoforge", "1.21.1", Map.of("sable", "2.0.4"))));
 
+		Map<String, String> mixed = new HashMap<>(RELEASES);
+		mixed.put("sable", "2.0.5");
+		assertEquals("unsupported_pack", AeroAdapterProvider.status(platform("neoforge", "1.21.1", mixed)));
+
 		for (String version : new String[]{"1.0.5", "2.0.4-37", "2.0.7"}) {
 			Map<String, String> changed = new HashMap<>(RELEASES);
 			changed.put("sable", version);
@@ -48,4 +58,3 @@ class AeroAdapterProviderTest {
 		}
 	}
 }
-
