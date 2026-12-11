@@ -929,6 +929,17 @@ import org.joml.Vector3fc;
 			if (subLevel == null) {
 				throw RpcException.unavailable("Sable assembly returned null.");
 			}
+			MethodHandles.publicLookup()
+					.findVirtual(subLevelClass, "updateMergedMassData", MethodType.methodType(void.class, float.class))
+					.invoke(subLevel, 0.0f);
+			Object physicsSystem = getPhysicsSystem(level);
+			Object pipeline = invoke0(physicsSystem, "getPipeline");
+			if (pipeline != null) {
+				Class<?> pipelineClass = Class.forName(PKG_SABLE + "api.physics.PhysicsPipeline");
+				MethodHandles.publicLookup()
+						.findVirtual(pipelineClass, "onStatsChanged", MethodType.methodType(void.class, subLevelClass))
+						.invoke(pipeline, subLevel);
+			}
 			UUID uuid = subLevelUuid(subLevel);
 			JsonObject out = new JsonObject();
 			out.addProperty("schemaVersion", 1);
