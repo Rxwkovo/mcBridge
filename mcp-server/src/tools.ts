@@ -1296,3 +1296,74 @@ export const EXPERIMENTAL_AERO_SOLVER_TOOLS: LocalToolDef[] = [
     annotations: READ,
   },
 ];
+
+/** Triple-gated flight sandbox test primitives gated behind MECHAGENT_EXPERIMENTAL_AERO_TEST=true + ADMIN + WorkAreaPolicy. */
+export const EXPERIMENTAL_AERO_TEST_TOOLS: ToolDef[] = [
+  {
+    name: "aero_test_assemble",
+    method: "experimental.aeroTestAssemble",
+    title: "Assemble bounded Sable test sublevel",
+    description:
+      "Needs -Dmechagent.experimentalAeroTestPrimitives=true, MECHAGENT_EXPERIMENTAL_AERO_TEST=true, accessMode=ADMIN with allowAdmin=true, unpaused AI, and WorkAreaPolicy area bounds. Assemble non-air blocks in [min..max] (max 512 volume) inside areaId into a physics sublevel.",
+    inputSchema: {
+      areaId: z.string().min(1).max(128).describe("Authorized WorkAreaPolicy areaId."),
+      ...boundedDimensionOpt,
+      minX: z.number().int(),
+      minY: z.number().int(),
+      minZ: z.number().int(),
+      maxX: z.number().int(),
+      maxY: z.number().int(),
+      maxZ: z.number().int(),
+    },
+    annotations: WRITE,
+  },
+  {
+    name: "aero_test_freeze",
+    method: "experimental.aeroTestFreeze",
+    title: "Teleport and zero-velocity freeze a test sublevel",
+    description:
+      "Needs -Dmechagent.experimentalAeroTestPrimitives=true, MECHAGENT_EXPERIMENTAL_AERO_TEST=true, accessMode=ADMIN with allowAdmin=true, and WorkAreaPolicy area bounds. Teleport sublevel inside areaId and cancel linear/angular velocity, returning residuals.",
+    inputSchema: {
+      areaId: z.string().min(1).max(128).describe("Authorized WorkAreaPolicy areaId."),
+      ...boundedDimensionOpt,
+      uuid: z.string().uuid().describe("Target SubLevel UUID."),
+      x: z.number().finite().optional(),
+      y: z.number().finite().optional(),
+      z: z.number().finite().optional(),
+      yaw: z.number().finite().optional().describe("Degrees."),
+      pitch: z.number().finite().optional().describe("Degrees."),
+      roll: z.number().finite().optional().describe("Degrees."),
+    },
+    annotations: ACT,
+  },
+  {
+    name: "aero_test_impulse",
+    method: "experimental.aeroTestImpulse",
+    title: "Apply bounded test impulse to a sublevel",
+    description:
+      "Needs -Dmechagent.experimentalAeroTestPrimitives=true, MECHAGENT_EXPERIMENTAL_AERO_TEST=true, accessMode=ADMIN with allowAdmin=true, and WorkAreaPolicy area bounds. Apply plot or world impulse (max norm 500) to sublevel inside areaId and return before/after/delta velocities.",
+    inputSchema: {
+      areaId: z.string().min(1).max(128).describe("Authorized WorkAreaPolicy areaId."),
+      ...boundedDimensionOpt,
+      uuid: z.string().uuid().describe("Target SubLevel UUID."),
+      space: z.enum(["plot", "world"]).optional().describe('Coordinate space for impulse vectors (default "plot").'),
+      linear: finiteVec3().optional().describe("Linear impulse [x, y, z]."),
+      angular: finiteVec3().optional().describe("Angular impulse [x, y, z]."),
+      wake: z.boolean().optional(),
+    },
+    annotations: ACT,
+  },
+  {
+    name: "aero_test_remove",
+    method: "experimental.aeroTestRemove",
+    title: "Remove a test sublevel cleanly",
+    description:
+      "Needs -Dmechagent.experimentalAeroTestPrimitives=true, MECHAGENT_EXPERIMENTAL_AERO_TEST=true, accessMode=ADMIN with allowAdmin=true, and WorkAreaPolicy area bounds. Remove a sublevel whose pose lies inside areaId.",
+    inputSchema: {
+      areaId: z.string().min(1).max(128).describe("Authorized WorkAreaPolicy areaId."),
+      ...boundedDimensionOpt,
+      uuid: z.string().uuid().describe("Target SubLevel UUID to remove."),
+    },
+    annotations: WRITE,
+  },
+];

@@ -81,7 +81,8 @@ public final class AeroAdapterProvider {
 		out.add("detectedMods", detected);
 		out.addProperty("experimentalTelemetryEnabled",
 				isVerifiedRuntime(platform) && Boolean.getBoolean("mechagent.experimentalAeroTelemetry"));
-		out.addProperty("writePrimitivesEnabled", false);
+		out.addProperty("writePrimitivesEnabled",
+				isVerifiedRuntime(platform) && Boolean.getBoolean("mechagent.experimentalAeroTestPrimitives"));
 		return out;
 	}
 }

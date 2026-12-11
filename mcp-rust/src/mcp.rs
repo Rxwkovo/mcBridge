@@ -53,6 +53,8 @@ struct Export {
     untrusted_notice: String,
     tools: Vec<Definition>,
     aero_tools: Vec<Definition>,
+    #[serde(default)]
+    aero_test_tools: Vec<Definition>,
     experiments: BTreeMap<String, Vec<usize>>,
     variants: Vec<Definition>,
     agent_instructions: String,
@@ -170,6 +172,9 @@ impl Catalogue {
         }
         if is_true("MECHAGENT_EXPERIMENTAL_AERO") {
             definitions.extend(export.aero_tools);
+        }
+        if is_true("MECHAGENT_EXPERIMENTAL_AERO_TEST") && !readonly {
+            definitions.extend(export.aero_test_tools);
         }
         let mut entries = BTreeMap::new();
         let mut order = Vec::new();

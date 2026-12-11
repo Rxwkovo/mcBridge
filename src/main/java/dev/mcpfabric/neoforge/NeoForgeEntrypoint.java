@@ -51,6 +51,7 @@ public final class NeoForgeEntrypoint {
 		if (LogisticsHandlers.enabled()) LogisticsHandlers.register(McpFabric.router(), () -> recipeIndex);
 		if (FactoryPlanHandlers.enabled()) FactoryPlanHandlers.register(McpFabric.router(), () -> recipeIndex);
 		if (AeroTelemetryHandlers.enabled()) AeroTelemetryHandlers.register(McpFabric.router(), () -> aeroListenerRegistered ? aeroTrace : null);
+		if (AeroTestHandlers.enabled()) AeroTestHandlers.register(McpFabric.router());
 		*///?}
 
 		IEventBus bus = NeoForge.EVENT_BUS;

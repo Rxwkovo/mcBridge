@@ -4161,6 +4161,255 @@
       }
     }
   ],
+  "aeroTestTools": [
+    {
+      "method": "experimental.aeroTestAssemble",
+      "group": "world",
+      "tool": {
+        "name": "aero_test_assemble",
+        "title": "Assemble bounded Sable test sublevel",
+        "description": "Needs -Dmechagent.experimentalAeroTestPrimitives=true, MECHAGENT_EXPERIMENTAL_AERO_TEST=true, accessMode=ADMIN with allowAdmin=true, unpaused AI, and WorkAreaPolicy area bounds. Assemble non-air blocks in [min..max] (max 512 volume) inside areaId into a physics sublevel.",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "areaId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "description": "Authorized WorkAreaPolicy areaId."
+            },
+            "dimension": {
+              "description": "Dimension id, e.g. \"minecraft:overworld\", \"minecraft:the_nether\". Defaults to the current/overworld dimension.",
+              "type": "string",
+              "maxLength": 256
+            },
+            "minX": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "minY": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "minZ": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "maxX": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "maxY": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "maxZ": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "areaId",
+            "minX",
+            "minY",
+            "minZ",
+            "maxX",
+            "maxY",
+            "maxZ"
+          ]
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "method": "experimental.aeroTestFreeze",
+      "group": "world",
+      "tool": {
+        "name": "aero_test_freeze",
+        "title": "Teleport and zero-velocity freeze a test sublevel",
+        "description": "Needs -Dmechagent.experimentalAeroTestPrimitives=true, MECHAGENT_EXPERIMENTAL_AERO_TEST=true, accessMode=ADMIN with allowAdmin=true, and WorkAreaPolicy area bounds. Teleport sublevel inside areaId and cancel linear/angular velocity, returning residuals.",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "areaId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "description": "Authorized WorkAreaPolicy areaId."
+            },
+            "dimension": {
+              "description": "Dimension id, e.g. \"minecraft:overworld\", \"minecraft:the_nether\". Defaults to the current/overworld dimension.",
+              "type": "string",
+              "maxLength": 256
+            },
+            "uuid": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "description": "Target SubLevel UUID."
+            },
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            },
+            "z": {
+              "type": "number"
+            },
+            "yaw": {
+              "description": "Degrees.",
+              "type": "number"
+            },
+            "pitch": {
+              "description": "Degrees.",
+              "type": "number"
+            },
+            "roll": {
+              "description": "Degrees.",
+              "type": "number"
+            }
+          },
+          "required": [
+            "areaId",
+            "uuid"
+          ]
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "method": "experimental.aeroTestImpulse",
+      "group": "world",
+      "tool": {
+        "name": "aero_test_impulse",
+        "title": "Apply bounded test impulse to a sublevel",
+        "description": "Needs -Dmechagent.experimentalAeroTestPrimitives=true, MECHAGENT_EXPERIMENTAL_AERO_TEST=true, accessMode=ADMIN with allowAdmin=true, and WorkAreaPolicy area bounds. Apply plot or world impulse (max norm 500) to sublevel inside areaId and return before/after/delta velocities.",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "areaId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "description": "Authorized WorkAreaPolicy areaId."
+            },
+            "dimension": {
+              "description": "Dimension id, e.g. \"minecraft:overworld\", \"minecraft:the_nether\". Defaults to the current/overworld dimension.",
+              "type": "string",
+              "maxLength": 256
+            },
+            "uuid": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "description": "Target SubLevel UUID."
+            },
+            "space": {
+              "description": "Coordinate space for impulse vectors (default \"plot\").",
+              "type": "string",
+              "enum": [
+                "plot",
+                "world"
+              ]
+            },
+            "linear": {
+              "description": "Linear impulse [x, y, z].",
+              "minItems": 3,
+              "maxItems": 3,
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            },
+            "angular": {
+              "description": "Angular impulse [x, y, z].",
+              "minItems": 3,
+              "maxItems": 3,
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            },
+            "wake": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "areaId",
+            "uuid"
+          ]
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "method": "experimental.aeroTestRemove",
+      "group": "world",
+      "tool": {
+        "name": "aero_test_remove",
+        "title": "Remove a test sublevel cleanly",
+        "description": "Needs -Dmechagent.experimentalAeroTestPrimitives=true, MECHAGENT_EXPERIMENTAL_AERO_TEST=true, accessMode=ADMIN with allowAdmin=true, and WorkAreaPolicy area bounds. Remove a sublevel whose pose lies inside areaId.",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "areaId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "description": "Authorized WorkAreaPolicy areaId."
+            },
+            "dimension": {
+              "description": "Dimension id, e.g. \"minecraft:overworld\", \"minecraft:the_nether\". Defaults to the current/overworld dimension.",
+              "type": "string",
+              "maxLength": 256
+            },
+            "uuid": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "description": "Target SubLevel UUID to remove."
+            }
+          },
+          "required": [
+            "areaId",
+            "uuid"
+          ]
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    }
+  ],
   "experiments": {
     "0": [
       0,

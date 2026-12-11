@@ -8,6 +8,7 @@ import com.google.gson.JsonObject;
 import dev.mcpfabric.McpFabric;
 import dev.mcpfabric.adapters.AeroAdapterProvider;
 import dev.mcpfabric.bridge.RpcException;
+import dev.mcpfabric.bridge.WorkAreaPolicy;
 import dev.mcpfabric.handlers.support.Levels;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
@@ -49,6 +50,8 @@ import org.joml.Vector3fc;
 	private static final int MAX_SAMPLE_POINTS = 16;
 	private static final int MAX_CATALOG_BLOCKS = 64;
 	private static final int MAX_POINT_FORCES = 64;
+	private static final long MAX_TEST_ASSEMBLE_VOLUME = 512;
+	private static final double MAX_TEST_IMPULSE_NORM = 500.0;
 
 	private static final String PKG_SABLE = "dev.ryanhcode.sable.";
 	private static final String PKG_AERO = "dev.eriksonn.aeronautics.";
@@ -825,6 +828,300 @@ import org.joml.Vector3fc;
 		JsonArray a = new JsonArray();
 		for (double v : vals) a.add(v);
 		return a;
+	}
+
+	private static void requireWorldBoxInArea(WorkAreaPolicy.Area area, Object subLevel,
+			Vector3dc originOverride, Quaterniondc orientOverride)
+			throws ReflectiveOperationException, RpcException {
+		Object pose = invoke0(subLevel, "logicalPose");
+		Vector3dc pos = originOverride != null ? originOverride : (pose == null ? null : asVec3(invoke0(pose, "position")));
+		Object orientRaw = orientOverride != null ? orientOverride : (pose == null ? null : invoke0(pose, "orientation"));
+		if (pos == null || !Double.isFinite(pos.x()) || !Double.isFinite(pos.y()) || !Double.isFinite(pos.z())) {
+			throw RpcException.unavailable("SubLevel position is unavailable or non-finite.");
+		}
+		int bx = (int) Math.floor(pos.x());
+		int by = (int) Math.floor(pos.y());
+		int bz = (int) Math.floor(pos.z());
+		if (!area.bounds().contains(bx, by, bz)) {
+			throw new RpcException("forbidden",
+					"SubLevel position (" + bx + "," + by + "," + bz + ") is outside authorized area " + area.id() + ".");
+		}
+		Object plot = invoke0(subLevel, "getPlot");
+		Object plotBox = plot == null ? null : invoke0(plot, "getBoundingBox");
+		Object massData = invoke0(subLevel, "getMassTracker");
+		Vector3dc com = massData == null ? null : asVec3(invoke0(massData, "getCenterOfMass"));
+		Quaterniondc orient = orientRaw instanceof Quaterniondc q ? q : new Quaterniond();
+		if (plotBox != null && com != null && Double.isFinite(com.x()) && Double.isFinite(com.y()) && Double.isFinite(com.z())) {
+			double pMinX = ((Number) invoke0(plotBox, "minX")).doubleValue();
+			double pMinY = ((Number) invoke0(plotBox, "minY")).doubleValue();
+			double pMinZ = ((Number) invoke0(plotBox, "minZ")).doubleValue();
+			double pMaxX = ((Number) invoke0(plotBox, "maxX")).doubleValue() + 1.0;
+			double pMaxY = ((Number) invoke0(plotBox, "maxY")).doubleValue() + 1.0;
+			double pMaxZ = ((Number) invoke0(plotBox, "maxZ")).doubleValue() + 1.0;
+			Vector3d corner = new Vector3d();
+			for (int ix = 0; ix < 2; ix++) {
+				for (int iy = 0; iy < 2; iy++) {
+					for (int iz = 0; iz < 2; iz++) {
+						corner.set(
+								(ix == 0 ? pMinX : pMaxX) - com.x(),
+								(iy == 0 ? pMinY : pMaxY) - com.y(),
+								(iz == 0 ? pMinZ : pMaxZ) - com.z());
+						orient.transform(corner).add(pos);
+						int cx = (int) Math.floor(corner.x);
+						int cy = (int) Math.floor(corner.y);
+						int cz = (int) Math.floor(corner.z);
+						if (!area.bounds().contains(cx, cy, cz)) {
+							throw new RpcException("forbidden",
+									"SubLevel bounding corner (" + cx + "," + cy + "," + cz + ") extends outside authorized area " + area.id() + ".");
+						}
+					}
+				}
+			}
+		}
+	}
+
+	static JsonObject assembleTestSubLevel(ServerLevel level, WorkAreaPolicy.Area area,
+			int minX, int minY, int minZ, int maxX, int maxY, int maxZ) throws RpcException {
+		String gate = checkGate();
+		if (!"ok".equals(gate)) {
+			throw RpcException.unavailable("Sable test primitives require a verified runtime (" + gate + ").");
+		}
+		if (minX > maxX || minY > maxY || minZ > maxZ) {
+			throw RpcException.badRequest("Invalid assembly box bounds (min > max).");
+		}
+		long volume = ((long) maxX - minX + 1L) * ((long) maxY - minY + 1L) * ((long) maxZ - minZ + 1L);
+		if (volume <= 0 || volume > MAX_TEST_ASSEMBLE_VOLUME) {
+			throw RpcException.badRequest("Assembly box volume exceeds limit (" + MAX_TEST_ASSEMBLE_VOLUME + " blocks).");
+		}
+		if (!area.bounds().contains(minX, minY, minZ) || !area.bounds().contains(maxX, maxY, maxZ)) {
+			throw new RpcException("forbidden", "Assembly box is outside authorized area " + area.id() + ".");
+		}
+		List<BlockPos> blocks = new ArrayList<>();
+		for (int x = minX; x <= maxX; x++) {
+			for (int y = minY; y <= maxY; y++) {
+				for (int z = minZ; z <= maxZ; z++) {
+					BlockPos p = new BlockPos(x, y, z);
+					if (!level.isLoaded(p)) {
+						throw RpcException.unavailable("Chunk at " + p + " is not loaded.");
+					}
+					if (!level.getBlockState(p).isAir()) {
+						blocks.add(p);
+					}
+				}
+			}
+		}
+		if (blocks.isEmpty()) {
+			throw RpcException.badRequest("Assembly box contains only air blocks.");
+		}
+		try {
+			Class<?> boxClass = Class.forName(PKG_SABLE + "companion.math.BoundingBox3i");
+			Class<?> boxIface = Class.forName(PKG_SABLE + "companion.math.BoundingBox3ic");
+			Class<?> subLevelClass = Class.forName(PKG_SABLE + "sublevel.ServerSubLevel");
+			var fromMethod = MethodHandles.publicLookup().findStatic(
+					boxClass, "from", MethodType.methodType(boxClass, Iterable.class));
+			Object bounds = fromMethod.invoke(blocks);
+			Class<?> helperClass = Class.forName(PKG_SABLE + "api.SubLevelAssemblyHelper");
+			var assemble = MethodHandles.publicLookup().findStatic(
+					helperClass, "assembleBlocks",
+					MethodType.methodType(subLevelClass, ServerLevel.class, BlockPos.class, Iterable.class, boxIface));
+			BlockPos origin = new BlockPos(minX, minY, minZ);
+			Object subLevel = assemble.invoke(level, origin, blocks, bounds);
+			if (subLevel == null) {
+				throw RpcException.unavailable("Sable assembly returned null.");
+			}
+			UUID uuid = subLevelUuid(subLevel);
+			JsonObject out = new JsonObject();
+			out.addProperty("schemaVersion", 1);
+			out.addProperty("status", "ok");
+			out.addProperty("areaId", area.id());
+			out.addProperty("dimension", Levels.dimensionId(level));
+			out.addProperty("uuid", uuid.toString());
+			out.addProperty("blockCount", blocks.size());
+			out.add("logicalPose", serializePose(invoke0(subLevel, "logicalPose")));
+			out.add("mass", serializeFullMass(invoke0(subLevel, "getMassTracker")));
+			return out;
+		} catch (RpcException e) {
+			throw e;
+		} catch (Throwable e) {
+			throw RpcException.unavailable("Sable test assembly failed: " + e.getClass().getSimpleName() + ": " + e.getMessage());
+		}
+	}
+
+	static JsonObject freezeTestSubLevel(ServerLevel level, WorkAreaPolicy.Area area, UUID uuid,
+			Double x, Double y, Double z, double yawDeg, double pitchDeg, double rollDeg) throws RpcException {
+		String gate = checkGate();
+		if (!"ok".equals(gate)) {
+			throw RpcException.unavailable("Sable test primitives require a verified runtime (" + gate + ").");
+		}
+		try {
+			Object subLevel = findSubLevel(level, uuid);
+			if (subLevel == null) throw RpcException.notFound("Sub-level not found: " + uuid);
+			requireWorldBoxInArea(area, subLevel, null, null);
+			Object pose = invoke0(subLevel, "logicalPose");
+			Vector3dc currentPos = pose == null ? null : asVec3(invoke0(pose, "position"));
+			if (currentPos == null) throw RpcException.unavailable("SubLevel position unavailable.");
+
+			double tx = x != null ? x : currentPos.x();
+			double ty = y != null ? y : currentPos.y();
+			double tz = z != null ? z : currentPos.z();
+			if (!Double.isFinite(tx) || !Double.isFinite(ty) || !Double.isFinite(tz)
+					|| !Double.isFinite(yawDeg) || !Double.isFinite(pitchDeg) || !Double.isFinite(rollDeg)) {
+				throw RpcException.badRequest("Freeze coordinates and Euler angles must be finite.");
+			}
+			Vector3d targetPos = new Vector3d(tx, ty, tz);
+			Quaterniond targetOrient = new Quaterniond()
+					.rotateY(Math.toRadians(yawDeg))
+					.rotateX(Math.toRadians(pitchDeg))
+					.rotateZ(Math.toRadians(rollDeg));
+			requireWorldBoxInArea(area, subLevel, targetPos, targetOrient);
+
+			Object physicsSystem = getPhysicsSystem(level);
+			Object handle = getPhysicsHandle(physicsSystem, subLevel);
+			if (handle == null) throw RpcException.unavailable("RigidBodyHandle unavailable for sub-level " + uuid);
+
+			Vector3d curLin = handleVelocity(handle, "getLinearVelocity");
+			Vector3d curAng = handleVelocity(handle, "getAngularVelocity");
+			if (curLin == null || curAng == null) {
+				throw RpcException.unavailable("RigidBodyHandle velocities unavailable before freeze.");
+			}
+
+			Class<?> handleClass = Class.forName(PKG_SABLE + "api.physics.handle.RigidBodyHandle");
+			var teleportMethod = MethodHandles.publicLookup().findVirtual(
+					handleClass, "teleport", MethodType.methodType(void.class, Vector3dc.class, Quaterniondc.class));
+			var addVelMethod = MethodHandles.publicLookup().findVirtual(
+					handleClass, "addLinearAndAngularVelocity", MethodType.methodType(void.class, Vector3dc.class, Vector3dc.class));
+
+			teleportMethod.invoke(handle, targetPos, targetOrient);
+			addVelMethod.invoke(handle, new Vector3d(-curLin.x, -curLin.y, -curLin.z), new Vector3d(-curAng.x, -curAng.y, -curAng.z));
+			invoke0(subLevel, "forceUpdateGlobalBounds");
+			invoke0(subLevel, "updateBoundingBox");
+
+			Vector3d residualLin = handleVelocity(handle, "getLinearVelocity");
+			Vector3d residualAng = handleVelocity(handle, "getAngularVelocity");
+			if (residualLin == null || residualAng == null) {
+				throw RpcException.unavailable("RigidBodyHandle velocities unavailable after freeze.");
+			}
+			Object updatedPose = invoke0(subLevel, "logicalPose");
+
+			JsonObject out = new JsonObject();
+			out.addProperty("schemaVersion", 1);
+			out.addProperty("status", "ok");
+			out.addProperty("areaId", area.id());
+			out.addProperty("uuid", uuid.toString());
+			out.add("logicalPose", serializePose(updatedPose));
+			out.add("residualLinear", vecJson(residualLin));
+			out.add("residualAngular", vecJson(residualAng));
+			return out;
+		} catch (RpcException e) {
+			throw e;
+		} catch (Throwable e) {
+			throw RpcException.unavailable("Sable test freeze failed: " + e.getClass().getSimpleName() + ": " + e.getMessage());
+		}
+	}
+
+	static JsonObject impulseTestSubLevel(ServerLevel level, WorkAreaPolicy.Area area, UUID uuid,
+			String space, Vector3d linear, Vector3d angular, boolean wake) throws RpcException {
+		String gate = checkGate();
+		if (!"ok".equals(gate)) {
+			throw RpcException.unavailable("Sable test primitives require a verified runtime (" + gate + ").");
+		}
+		if (!"plot".equals(space) && !"world".equals(space)) {
+			throw RpcException.badRequest("space must be \"plot\" or \"world\".");
+		}
+		if (!Double.isFinite(linear.x) || !Double.isFinite(linear.y) || !Double.isFinite(linear.z)
+				|| !Double.isFinite(angular.x) || !Double.isFinite(angular.y) || !Double.isFinite(angular.z)) {
+			throw RpcException.badRequest("Impulse components must be finite.");
+		}
+		if (linear.length() > MAX_TEST_IMPULSE_NORM || angular.length() > MAX_TEST_IMPULSE_NORM) {
+			throw RpcException.badRequest("Impulse norm exceeds safety limit (" + MAX_TEST_IMPULSE_NORM + ").");
+		}
+		try {
+			Object subLevel = findSubLevel(level, uuid);
+			if (subLevel == null) throw RpcException.notFound("Sub-level not found: " + uuid);
+			requireWorldBoxInArea(area, subLevel, null, null);
+			Object physicsSystem = getPhysicsSystem(level);
+			Object handle = getPhysicsHandle(physicsSystem, subLevel);
+			if (handle == null) throw RpcException.unavailable("RigidBodyHandle unavailable for sub-level " + uuid);
+
+			Vector3d plotLin = new Vector3d(linear);
+			Vector3d plotAng = new Vector3d(angular);
+			if ("world".equals(space)) {
+				Object pose = invoke0(subLevel, "logicalPose");
+				Object orientObj = pose == null ? null : invoke0(pose, "orientation");
+				if (!(orientObj instanceof Quaterniondc q)) {
+					throw RpcException.unavailable("SubLevel orientation unavailable for world->plot rotation.");
+				}
+				Quaterniond inv = new Quaterniond(q).conjugate();
+				inv.transform(plotLin);
+				inv.transform(plotAng);
+			}
+
+			Vector3d beforeLin = handleVelocity(handle, "getLinearVelocity");
+			Vector3d beforeAng = handleVelocity(handle, "getAngularVelocity");
+			if (beforeLin == null || beforeAng == null) {
+				throw RpcException.unavailable("RigidBodyHandle velocities unavailable before impulse.");
+			}
+			Class<?> handleClass = Class.forName(PKG_SABLE + "api.physics.handle.RigidBodyHandle");
+			var applyImpulse = MethodHandles.publicLookup().findVirtual(
+					handleClass, "applyLinearAndAngularImpulse",
+					MethodType.methodType(void.class, Vector3dc.class, Vector3dc.class, boolean.class));
+			applyImpulse.invoke(handle, plotLin, plotAng, wake);
+
+			Vector3d afterLin = handleVelocity(handle, "getLinearVelocity");
+			Vector3d afterAng = handleVelocity(handle, "getAngularVelocity");
+
+			JsonObject out = new JsonObject();
+			out.addProperty("schemaVersion", 1);
+			out.addProperty("status", "ok");
+			out.addProperty("areaId", area.id());
+			out.addProperty("uuid", uuid.toString());
+			out.addProperty("space", space);
+			out.add("beforeLinear", vecJson(beforeLin));
+			out.add("afterLinear", vecJson(afterLin));
+			out.add("deltaLinear", afterLin != null ? vecJson(new Vector3d(afterLin).sub(beforeLin)) : JsonNull.INSTANCE);
+			out.add("beforeAngular", vecJson(beforeAng));
+			out.add("afterAngular", vecJson(afterAng));
+			out.add("deltaAngular", afterAng != null ? vecJson(new Vector3d(afterAng).sub(beforeAng)) : JsonNull.INSTANCE);
+			return out;
+		} catch (RpcException e) {
+			throw e;
+		} catch (Throwable e) {
+			throw RpcException.unavailable("Sable test impulse failed: " + e.getClass().getSimpleName() + ": " + e.getMessage());
+		}
+	}
+
+	static JsonObject removeTestSubLevel(ServerLevel level, WorkAreaPolicy.Area area, UUID uuid) throws RpcException {
+		String gate = checkGate();
+		if (!"ok".equals(gate)) {
+			throw RpcException.unavailable("Sable test primitives require a verified runtime (" + gate + ").");
+		}
+		try {
+			Object subLevel = findSubLevel(level, uuid);
+			if (subLevel == null) throw RpcException.notFound("Sub-level not found: " + uuid);
+			requireWorldBoxInArea(area, subLevel, null, null);
+			Object container = getSubLevelContainer(level);
+			if (container == null) throw RpcException.unavailable("SubLevelContainer unavailable.");
+			Class<?> containerClass = Class.forName(PKG_SABLE + "api.sublevel.SubLevelContainer");
+			Class<?> subLevelClass = Class.forName(PKG_SABLE + "sublevel.SubLevel");
+			@SuppressWarnings({"unchecked", "rawtypes"})
+			Class<? extends Enum> reasonClass = (Class<? extends Enum>) Class.forName(PKG_SABLE + "sublevel.storage.SubLevelRemovalReason");
+			@SuppressWarnings("unchecked")
+			Enum<?> removedReason = Enum.valueOf(reasonClass, "REMOVED");
+			var removeMethod = MethodHandles.publicLookup().findVirtual(
+					containerClass, "removeSubLevel", MethodType.methodType(void.class, subLevelClass, reasonClass));
+			removeMethod.invoke(container, subLevel, removedReason);
+			JsonObject out = new JsonObject();
+			out.addProperty("schemaVersion", 1);
+			out.addProperty("status", "ok");
+			out.addProperty("areaId", area.id());
+			out.addProperty("uuid", uuid.toString());
+			out.addProperty("removed", true);
+			return out;
+		} catch (RpcException e) {
+			throw e;
+		} catch (Throwable e) {
+			throw RpcException.unavailable("Sable test removal failed: " + e.getClass().getSimpleName() + ": " + e.getMessage());
+		}
 	}
 }
 *///?}

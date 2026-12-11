@@ -175,13 +175,18 @@ fn cube_inertia(mass: f64) -> Matrix {
     [[i, 0.0, 0.0], [0.0, i, 0.0], [0.0, 0.0, i]]
 }
 
-fn build_sail_pair(count: u32, z_pos: f64, unit_mass: f64) -> (Vec<SailPart>, Vec<MassElement>) {
+fn build_sail_pair(
+    count: u32,
+    y_pos: f64,
+    z_pos: f64,
+    unit_mass: f64,
+) -> (Vec<SailPart>, Vec<MassElement>) {
     let mut sails = Vec::with_capacity(count as usize);
     let mut elems = Vec::with_capacity(count as usize);
     for idx in 0..count {
         let side = if idx % 2 == 0 { -1.0 } else { 1.0 };
         let span = 1.0 + f64::from(idx / 2);
-        let pos = [side * span, 0.0, z_pos];
+        let pos = [side * span, y_pos, z_pos];
         sails.push(SailPart::standard(pos, [0.0, -1.0, 0.0]));
         if unit_mass > 0.0 {
             elems.push(MassElement {
@@ -242,22 +247,37 @@ pub fn optimize_layout(req: &OptimizeRequest) -> Result<OptimizeResult> {
     };
 
     let mut evaluated: Vec<CandidateEvaluation> = Vec::new();
+    let mut attempts = 0usize;
     let mut truncated_by_budget = false;
 
     'outer: for &wing_count in &wing_counts {
+        if wing_count > 64 {
+            bail!("wing_sail_count {wing_count} exceeds max 64");
+        }
         for &wing_z in &wing_zs {
             for &tail_count in &tail_counts {
+                if tail_count > 64 {
+                    bail!("tail_sail_count {tail_count} exceeds max 64");
+                }
                 for &tail_arm in &tail_arms {
                     for &max_thrust in &prop_thrusts {
+                        if !max_thrust.is_finite() || max_thrust <= 0.0 {
+                            continue;
+                        }
                         for &balloon_lift in &balloon_lifts {
-                            if evaluated.len() >= MAX_OPTIMIZE_CANDIDATES {
+                            if !balloon_lift.is_finite() || balloon_lift < 0.0 {
+                                continue;
+                            }
+                            if attempts >= MAX_OPTIMIZE_CANDIDATES {
                                 truncated_by_budget = true;
                                 break 'outer;
                             }
+                            attempts += 1;
 
                             let mut elements = req.design_space.hull_elements.clone();
                             let (mut sails, wing_elems) = build_sail_pair(
                                 wing_count,
+                                hull_com[1],
                                 hull_com[2] + wing_z,
                                 req.design_space.sail_unit_mass,
                             );
@@ -265,15 +285,12 @@ pub fn optimize_layout(req: &OptimizeRequest) -> Result<OptimizeResult> {
 
                             let (tail_sails, tail_elems) = build_sail_pair(
                                 tail_count,
+                                hull_com[1],
                                 hull_com[2] + tail_arm,
                                 req.design_space.sail_unit_mass,
                             );
                             sails.extend(tail_sails);
                             elements.extend(tail_elems);
-
-                            for s in &mut sails {
-                                s.pos_plot[1] += hull_com[1];
-                            }
 
                             let prop_pos = [hull_com[0], hull_com[1], hull_com[2] - 1.5];
                             let prop = if is_hover {
@@ -360,7 +377,8 @@ pub fn optimize_layout(req: &OptimizeRequest) -> Result<OptimizeResult> {
                                     residual_force_world: [0.0, h.vertical_force_residual, 0.0],
                                     pitch_torque_plot: h.net_torque_plot[0],
                                     pitch_stability_derivative: 0.0,
-                                    statically_stable: true,
+                                    // Pure hover thrust at a single point has neutral static pitch stability unless dual/balloon-stabilized.
+                                    statically_stable: false,
                                 };
                                 let st = FlightState {
                                     pos_world: [0.0, req.design_space.altitude, 0.0],
