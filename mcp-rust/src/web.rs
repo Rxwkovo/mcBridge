@@ -102,6 +102,12 @@ pub fn router(
                 )
             }),
         )
+        .route(
+            "/favicon.ico",
+            get(|| async {
+                static_bytes("image/x-icon", include_bytes!("../web/favicon.ico"))
+            }),
+        )
         .route("/api/overview", get(overview))
         .route("/api/history", get(history))
         .route_service("/mcp", service)
@@ -118,6 +124,10 @@ pub fn router(
 }
 
 fn static_asset(content_type: &'static str, content: &'static str) -> impl IntoResponse {
+    static_bytes(content_type, content.as_bytes())
+}
+
+fn static_bytes(content_type: &'static str, content: &'static [u8]) -> impl IntoResponse {
     (
         [
             (header::CONTENT_TYPE, content_type),
