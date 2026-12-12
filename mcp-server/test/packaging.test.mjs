@@ -143,6 +143,7 @@ function createSyntheticWorkspace(version = '1.1.0-rc.2') {
 
 test("matrix-nodes enumerates all 27 Stonecutter nodes (14 Fabric + 13 NeoForge) without duplicates", () => {
   const matrix = enumerateMatrixNodes(repoRoot);
+  const { version } = JSON.parse(readFileSync(join(repoRoot, "mcp-server/package.json"), "utf8"));
   assert.equal(matrix.modVersion, version);
   assert.equal(matrix.counts.fabric, 14);
   assert.equal(matrix.counts.neoforge, 13);
