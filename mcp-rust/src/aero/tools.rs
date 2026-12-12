@@ -124,7 +124,7 @@ struct AtmosphereInput {
 }
 
 impl AtmosphereInput {
-    fn resolve(self) -> Atmosphere {
+    fn resolve(self) -> Result<Atmosphere> {
         let mut atmo = Atmosphere::default_overworld();
         if let Some(g) = self.gravity_world {
             atmo.gravity_world = g;
@@ -133,9 +133,12 @@ impl AtmosphereInput {
             atmo.universal_drag = d;
         }
         if let Some(k) = self.knots {
+            if k.is_empty() || k.windows(2).any(|pair| pair[0].altitude >= pair[1].altitude) {
+                bail!("atmosphere.knots must have strictly increasing altitudes");
+            }
             atmo.knots = k;
         }
-        atmo
+        Ok(atmo)
     }
 }
 
@@ -161,14 +164,24 @@ impl Default for FlightStateInput {
     }
 }
 
-impl From<FlightStateInput> for FlightState {
-    fn from(v: FlightStateInput) -> Self {
-        Self {
+fn checked_orientation(q: Quat) -> Result<Quat> {
+    let norm_sq = q.norm_sq();
+    if !norm_sq.is_finite() || norm_sq <= 1e-30 {
+        bail!("orient must be a nonzero finite quaternion");
+    }
+    Ok(q.normalized())
+}
+
+impl TryFrom<FlightStateInput> for FlightState {
+    type Error = anyhow::Error;
+
+    fn try_from(v: FlightStateInput) -> Result<Self> {
+        Ok(Self {
             pos_world: v.pos_world,
-            orient: v.orient,
+            orient: checked_orientation(v.orient)?,
             vel_world: v.vel_world,
             omega_world: v.omega_world,
-        }
+        })
     }
 }
 
@@ -254,11 +267,11 @@ struct OptimizeLayoutArgs {
 pub fn dispatch(name: &str, args: &Value) -> Result<Value> {
     match name {
         "aero_evaluate_static" => {
-            let parsed: EvaluateStaticArgs =
-                serde_json::from_value(args.clone()).context("invalid aero_evaluate_static args")?;
+            let parsed =
+                EvaluateStaticArgs::deserialize(args).context("invalid aero_evaluate_static args")?;
             let cfg = parsed.aircraft.resolve()?;
-            let atmo = parsed.atmosphere.resolve();
-            let state = FlightState::from(parsed.state);
+            let atmo = parsed.atmosphere.resolve()?;
+            let state = FlightState::try_from(parsed.state)?;
             let res = solver::evaluate_static(
                 &cfg,
                 &atmo,
@@ -269,13 +282,13 @@ pub fn dispatch(name: &str, args: &Value) -> Result<Value> {
             Ok(serde_json::to_value(res)?)
         }
         "aero_solve_trim" => {
-            let parsed: SolveTrimArgs =
-                serde_json::from_value(args.clone()).context("invalid aero_solve_trim args")?;
+            let parsed =
+                SolveTrimArgs::deserialize(args).context("invalid aero_solve_trim args")?;
             let cfg = parsed.aircraft.resolve()?;
-            let atmo = parsed.atmosphere.resolve();
+            let atmo = parsed.atmosphere.resolve()?;
             match parsed.mode {
                 TrimMode::Hover => {
-                    let res = solver::solve_hover_trim(&cfg, &atmo, parsed.altitude, parsed.orient);
+                    let res = solver::solve_hover_trim(&cfg, &atmo, parsed.altitude, checked_orientation(parsed.orient)?);
                     Ok(serde_json::to_value(res)?)
                 }
                 TrimMode::Cruise => {
@@ -288,23 +301,23 @@ pub fn dispatch(name: &str, args: &Value) -> Result<Value> {
             }
         }
         "aero_simulate" => {
-            let parsed: SimulateArgs =
-                serde_json::from_value(args.clone()).context("invalid aero_simulate args")?;
+            let parsed =
+                SimulateArgs::deserialize(args).context("invalid aero_simulate args")?;
             let cfg = parsed.aircraft.resolve()?;
-            let atmo = parsed.atmosphere.resolve();
-            let state = FlightState::from(parsed.initial_state);
+            let atmo = parsed.atmosphere.resolve()?;
+            let state = FlightState::try_from(parsed.initial_state)?;
             let sim_cfg = parsed.sim_config.resolve();
             let res = sim::simulate(&cfg, &atmo, state, &parsed.inputs, &sim_cfg);
             Ok(serde_json::to_value(res)?)
         }
         "aero_optimize_layout" => {
-            let parsed: OptimizeLayoutArgs =
-                serde_json::from_value(args.clone()).context("invalid aero_optimize_layout args")?;
+            let parsed =
+                OptimizeLayoutArgs::deserialize(args).context("invalid aero_optimize_layout args")?;
             let req = OptimizeRequest {
                 objective: parsed.objective,
                 design_space: parsed.design_space,
                 constraints: parsed.constraints,
-                atmosphere: parsed.atmosphere.resolve(),
+                atmosphere: parsed.atmosphere.resolve()?,
             };
             let res = optimize::optimize_layout(&req)?;
             Ok(serde_json::to_value(res)?)
@@ -325,6 +338,25 @@ mod tests {
             { "mass": 2.0, "center_plot": [1.5, 100.5, 0.5], "inertia_at_center_plot": diag },
             { "mass": 2.0, "center_plot": [1.5, 101.5, 0.5], "inertia_at_center_plot": diag }
         ])
+    }
+
+    #[test]
+    fn validates_state_and_atmosphere_and_defaults_empty_controls() {
+        let mut args = json!({
+            "aircraft": {"mass_elements": l_body_elements_json()},
+            "state": {"pos_world": [0, 64, 0]}
+        });
+        let run = |v: &Value| dispatch("aero_evaluate_static", v);
+        let default_eval = run(&args).unwrap();
+        args["inputs"] = json!({});
+        assert_eq!(run(&args).unwrap(), default_eval);
+        args["state"]["orient"] = json!({"x":0,"y":0,"z":0,"w":0});
+        assert!(run(&args).is_err());
+        args["state"]["orient"]["w"] = json!(2);
+        assert_eq!(run(&args).unwrap(), default_eval);
+        let knot = json!({"altitude": 64, "value": 1, "slope": 0});
+        args["atmosphere"] = json!({"knots": [knot, knot]});
+        assert!(run(&args).is_err());
     }
 
     #[test]

@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use super::map::chunk_key;
 use super::*;
@@ -68,6 +68,46 @@ pub fn poi_title(id: &str) -> String {
     id.rsplit(':').next().unwrap_or(id).replace('_', " ")
 }
 
+// Per-scan index only. Search nearby columns, then use the original 3D
+// distance test and input order so overlapping clusters keep their first hit.
+#[derive(Default)]
+struct PoiIndex<'a> {
+    columns: HashMap<(&'a Value, i64, i64), Vec<(usize, &'a Value)>>,
+}
+
+fn column(coord: f64) -> i64 {
+    (coord / 8.0).floor() as i64
+}
+
+impl<'a> PoiIndex<'a> {
+    fn insert(&mut self, id: &'a Value, pos: &'a Value, index: usize) {
+        let key = (id, column(n(&pos["x"])), column(n(&pos["z"])));
+        self.columns.entry(key).or_default().push((index, pos));
+    }
+
+    fn first(&self, id: &Value, pos: &Value, radius: f64) -> Option<usize> {
+        let x = n(&pos["x"]);
+        let z = n(&pos["z"]);
+        let mut best = None;
+        for cx in column(x - radius)..=column(x + radius) {
+            for cz in column(z - radius)..=column(z + radius) {
+                if let Some(rows) = self.columns.get(&(id, cx, cz)) {
+                    for &(index, prior) in rows {
+                        if best.is_some_and(|limit| index >= limit) {
+                            break;
+                        }
+                        if distance(prior, pos) <= radius {
+                            best = Some(index);
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        best
+    }
+}
+
 impl Store {
     pub fn observe(&self, world: &str, scan: &Value) -> Result<Value> {
         self.transaction(|store| store.ingest(world, scan, now_ms()))
@@ -86,15 +126,15 @@ impl Store {
         let new_chunks = self.map_upsert(world, dim, chunks, now)?;
         let scanned: HashSet<_> = chunks.iter().map(chunk_key).collect();
         let mut kept: Vec<(&Value, PoiKind)> = Vec::new();
+        let mut seen = PoiIndex::default();
         for poi in pois {
             let Some(kind) = classify_poi(poi) else {
                 continue;
             };
-            if kept.iter().any(|(prior, kind)| {
-                prior["id"] == poi["id"] && distance(prior, poi) <= kind.cluster
-            }) {
+            if seen.first(&poi["id"], poi, kind.cluster).is_some() {
                 continue;
             }
+            seen.insert(&poi["id"], poi, kept.len());
             kept.push((poi, kind));
         }
 
@@ -112,6 +152,12 @@ impl Store {
         } else {
             Vec::new()
         };
+        let mut remembered = PoiIndex::default();
+        for (index, memory) in existing.iter().enumerate() {
+            if memory["data"]["poi"].as_bool() == Some(true) && memory["pos"].is_object() {
+                remembered.insert(&memory["fingerprint"], &memory["pos"], index);
+            }
+        }
         let mut added = Vec::new();
         let mut restored = Vec::new();
         let mut gone = Vec::new();
@@ -121,13 +167,8 @@ impl Store {
         for (poi, kind) in kept {
             let at = json!({"dim": dim, "x": poi["x"], "y": poi["y"], "z": poi["z"]});
             position(&at)?;
-            let hit = existing.iter().find(|memory| {
-                memory["data"]["poi"].as_bool() == Some(true)
-                    && memory["fingerprint"] == poi["id"]
-                    && memory["pos"].is_object()
-                    && distance(&memory["pos"], &at) <= kind.cluster
-            });
-            if let Some(hit) = hit {
+            if let Some(index) = remembered.first(&poi["id"], &at, kind.cluster) {
+                let hit = &existing[index];
                 let id = integer(&hit["id"]);
                 matched.insert(id);
                 if hit["status"] == "valid" {

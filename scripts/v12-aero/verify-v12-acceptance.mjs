@@ -3,14 +3,14 @@ import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { cp, mkdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
 const args = process.argv.slice(2);
 const template = resolve(args[0] || 'D:/mcBridge/mechagent-bridge/integration-test/production-server-base');
 const java = resolve(args[1] || 'D:/DevData/.gradle/jdks/eclipse_adoptium-21-amd64-windows.2/bin/java.exe');
 const modsSrc = resolve(args[2] || 'D:/mcBridge/mcbridge-worktrees/aeronautics/versions/1.21.1-neoforge/run/mods');
-const candidate = resolve(args[3] || 'D:/mcBridge/mcbridge-worktrees/aeronautics/versions/1.21.1-neoforge/build/libs/mechagent-bridge-neoforge-1.1.0-rc.2.jar');
+const candidate = resolve(args[3] || 'release-assets/mechagent-bridge-neoforge-1.2.0+mc1.21.1.jar');
 const game = resolve(args[4] || 'D:/mcBridge/mcbridge-worktrees/aeronautics/.test-tmp/aero-acceptance-server');
 
 await rm(game, { recursive: true, force: true });
@@ -31,7 +31,7 @@ for (const file of [
 ]) {
   await cp(join(modsSrc, file), join(game, 'mods', file));
 }
-await cp(candidate, join(game, 'mods', 'mechagent-bridge-neoforge-1.1.0-rc.2.jar'));
+await cp(candidate, join(game, 'mods', basename(candidate)));
 
 const port = await new Promise((resolvePort, reject) => {
   const s = createServer();

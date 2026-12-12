@@ -36,6 +36,7 @@ let data = { devices: [], networks: [], edges: [], meters: [], monitors: [], ser
 let deviceId = "";
 let networkId = "";
 let layout = "";
+let shownDevices = [];
 let plotted = [];
 let curve = [];
 let trendRequest = 0;
@@ -228,7 +229,10 @@ function render(result) {
   });
 
   // 拓扑视图布局检查
-  const shownLayout = visible().map(row => row.id).join("|");
+  const network = networks.find(row => row.id === networkId);
+  const members = network ? new Set(network.members) : null;
+  shownDevices = devices.filter(row => row.dimension === currentDim && (!members || members.has(row.id)));
+  const shownLayout = shownDevices.map(row => row.id).join("|");
   if (shownLayout === layout) {
     graph();
   } else {
@@ -321,11 +325,14 @@ function detail() {
   container.replaceChildren(cardHeader, kvGrid, stocks);
 }
 
-// 当前可视范围的设备集合
-function visible() {
-  const currentDim = $("dimension") ? $("dimension").value : "";
-  const network = data.networks.find(row => row.id === networkId);
-  return data.devices.filter(row => row.dimension === currentDim && (!network || network.members.includes(row.id)));
+// 从最后绘制的节点开始命中测试，保留重叠设备的选择顺序。
+function pointAt(x, y) {
+  for (let i = plotted.length - 1; i >= 0; i--) {
+    const p = plotted[i];
+    const dx = p.x - x;
+    const dy = p.y - y;
+    if (dx * dx + dy * dy < 14 * 14) return p;
+  }
 }
 
 // 高 DPI Canvas 表面适配
@@ -343,7 +350,7 @@ function surface(id) {
 
 // 自动居中与缩放适配
 function fit() {
-  const shown = visible();
+  const shown = shownDevices;
   const rect = $("graph") ? $("graph").getBoundingClientRect() : { width: 500, height: 300 };
   if (shown.length) {
     const x = shown.map(row => row.position.x);
@@ -362,7 +369,7 @@ function graph() {
   const { context: c, w, h } = surface("graph");
   if (!c || w === 0 || h === 0) return;
 
-  const shown = visible();
+  const shown = shownDevices;
   const X = x => (x - camera.x) * camera.scale + w / 2;
   const Y = z => (z - camera.z) * camera.scale + h / 2;
 
@@ -481,11 +488,12 @@ function graph() {
   c.font = '500 13px "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", sans-serif';
   const boxes = [];
   const overlaps = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-  const priority = [...plotted].sort((a, b) => Number(b.row.id === deviceId) - Number(a.row.id === deviceId));
+  const priority = shown.length >= 24
+    ? plotted.filter(p => p.row.id === deviceId)
+    : [...plotted].sort((a, b) => Number(b.row.id === deviceId) - Number(a.row.id === deviceId));
 
   for (const { row, x, y } of priority) {
     const active = row.id === deviceId;
-    if (!active && shown.length >= 24) continue;
     const label = short(row.label);
     const width = c.measureText(label).width + 12;
     const offsets = [[10, -24], [10, 8], [-width - 10, -24], [-width - 10, 8]];
@@ -791,24 +799,27 @@ if (canvas) {
     }
 
     // 悬浮检测与浮层提示
-    const point = [...plotted].reverse().find(p => Math.hypot(p.x - mouseX, p.y - mouseY) < 14);
+    const point = pointAt(mouseX, mouseY);
     const tooltip = $("graph-tooltip");
 
     if (point) {
+      const changed = hoveredPoint?.row !== point.row;
       hoveredPoint = point;
       canvas.style.cursor = "pointer";
       if (tooltip) {
-        const k = point.row.kinetic ?? {};
-        const strong = document.createElement("strong");
-        strong.textContent = short(point.row.label);
-        const small = document.createElement("small");
-        small.textContent = coordinates(point.row) + (Number.isFinite(k.rpm) ? " · " + f(k.rpm, "RPM") : "");
-        tooltip.replaceChildren(strong, small);
+        if (changed) {
+          const k = point.row.kinetic ?? {};
+          const strong = document.createElement("strong");
+          strong.textContent = short(point.row.label);
+          const small = document.createElement("small");
+          small.textContent = coordinates(point.row) + (Number.isFinite(k.rpm) ? " · " + f(k.rpm, "RPM") : "");
+          tooltip.replaceChildren(strong, small);
+        }
         tooltip.style.left = Math.min(rect.width - 140, Math.max(10, mouseX + 12)) + "px";
         tooltip.style.top = Math.min(rect.height - 50, Math.max(10, mouseY + 12)) + "px";
         tooltip.hidden = false;
       }
-      graph();
+      if (changed) graph();
     } else {
       if (hoveredPoint) {
         hoveredPoint = null;
@@ -822,7 +833,7 @@ if (canvas) {
   canvas.onpointerup = event => {
     if (drag && !drag.moved) {
       const rect = canvas.getBoundingClientRect();
-      const point = [...plotted].reverse().find(p => Math.hypot(p.x - event.clientX + rect.left, p.y - event.clientY + rect.top) < 14);
+      const point = pointAt(event.clientX - rect.left, event.clientY - rect.top);
       if (point) {
         deviceId = point.row.id;
         updateDeviceDropdown();

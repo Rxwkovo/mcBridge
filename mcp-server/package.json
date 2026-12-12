@@ -1,6 +1,6 @@
 {
   "name": "mechagent-bridge-mcp-server",
-  "version": "1.1.0-rc.2",
+  "version": "1.2.0",
   "description": "Local MCP server for MechAgent Bridge and Create on NeoForge.",
   "type": "module",
   "bin": {

@@ -341,7 +341,7 @@ function packageArtifacts(opts) {
   mkdirSync(outDir, { recursive: true });
 
   const officialCandidate = gitAvailable && worktreeClean;
-  const classification = officialCandidate ? "release-candidate" : "informal-diagnostic";
+  const classification = officialCandidate ? (version.includes("-rc.") ? "release-candidate" : "stable") : "informal-diagnostic";
   const suffix = officialCandidate ? "" : "-diagnostic";
   const exeName = `mcbridge-${version}-${label}${suffix}.exe`;
   const zipName = `mcbridge-${version}-${label}${suffix}.zip`;
@@ -424,7 +424,7 @@ function verifyDirectory(opts) {
   assert.equal(buildInfo.officialCandidate, expectedOfficial, "BUILD-INFO.json officialCandidate mismatch");
   assert.equal(
     buildInfo.classification,
-    expectedOfficial ? "release-candidate" : "informal-diagnostic",
+    expectedOfficial ? (version.includes("-rc.") ? "release-candidate" : "stable") : "informal-diagnostic",
     "BUILD-INFO.json classification mismatch"
   );
   if (buildInfo.gitAvailable) {

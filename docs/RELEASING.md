@@ -1,5 +1,14 @@
 # Release MechAgent Bridge
 
+## Stable matrix releases starting with v1.2
+
+1. Align Gradle, both npm metadata files, Cargo.toml and Cargo.lock. Review the changelog, download links and release notes. Merge through a green PR.
+2. Use the successful main push run of `build.yml` for the exact commit. Download `mechagent-bridge-stable` into the ignored `release-assets/` directory of a clean checkout. Run `node scripts/package-release.mjs --stable-matrix --verify release-assets --require-clean` and check the SHA-256 manifest. Smoke-test the packaged JAR in an isolated world and verify the Windows binary. Document the tested combinations.
+3. Annotate the stable version tag on that commit with three separate lines. Use `Build run: <id>`, `Manifest SHA-256: <digest of SHA256SUMS.txt>` and `JAR SHA-256: <digest of the NeoForge 1.21.1 JAR>`. Use lowercase hex. Push only that tag.
+4. The release workflow retrieves the exact successful main artifact, validates the tag and both digests, verifies the matrix and re-downloads each draft asset for byte comparison before publication. Verify the public asset list and checksums. RC tags retain the separate evidence gate below.
+
+## Historical v1.0 process
+
 GitHub is the distribution channel for v1.0. The supported build target is `:1.21.1-neoforge`. Use a clean checkout, Java 21 for the compile toolchain, and Node.js 22.16 or newer. CI runs Gradle on Java 25 with Java 21 installed for this target.
 
 1. Set the stable version consistently in `gradle.properties`, `mcp-server/package.json`, and the lockfile. Update the changelog and `docs/releases/v<version>.md`. Open a PR and wait for the build checks. The `Build and verify` workflow also accepts a manual run. It builds and tests the mod, type-checks and tests the server, and uploads the JAR, MCP ZIP and SHA-256 manifest as one artifact.

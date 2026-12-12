@@ -47,7 +47,7 @@ function buildJarFromTree(jarPath, files) {
   }
 }
 
-function createSyntheticWorkspace() {
+function createSyntheticWorkspace(version = '1.1.0-rc.2') {
   const ws = mkdtempSync(join(tmpdir(), "mcbridge-pkg-ws-"));
   const license = readFileSync(join(repoRoot, "LICENSE"));
   writeFileSync(join(ws, "LICENSE"), license);
@@ -143,6 +143,7 @@ function createSyntheticWorkspace() {
 
 test("matrix-nodes enumerates all 27 Stonecutter nodes (14 Fabric + 13 NeoForge) without duplicates", () => {
   const matrix = enumerateMatrixNodes(repoRoot);
+  const { version } = JSON.parse(readFileSync(join(repoRoot, "mcp-server/package.json"), "utf8"));
   assert.equal(matrix.modVersion, version);
   assert.equal(matrix.counts.fabric, 14);
   assert.equal(matrix.counts.neoforge, 13);
@@ -615,6 +616,21 @@ test("publish gate enforces reviewed runtime evidence bound to exact JAR SHA-256
   } finally {
     process.chdir(origCwd);
     rmSync(rustDir, { recursive: true, force: true });
+    rmSync(ws, { recursive: true, force: true });
+  }
+});
+
+test("stable matrix rejects RC flags, RC versions and incomplete stable packages", () => {
+  const ws = createSyntheticWorkspace("1.2.0");
+  try {
+    const invoke = (...args) => runPackager(args, { cwd: ws, stdio: "pipe" });
+    assert.throws(() => invoke("--stable-matrix", "--rc"), /Cannot combine/);
+    assert.throws(() => invoke("--rc"), /release candidate version/);
+    assert.throws(() => invoke("--stable-matrix", "v1.2.1"), /v1.2.1/);
+    assert.throws(() => invoke("--stable-matrix"), /no .git checkout/);
+    assert.throws(() => invoke("--stable-matrix", "--require-publish-gate"), /RC evidence/);
+    invoke("--stable-matrix", "--check-nodes", "1.21.1,1.21.1-neoforge");
+  } finally {
     rmSync(ws, { recursive: true, force: true });
   }
 });

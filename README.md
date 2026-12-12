@@ -20,26 +20,28 @@ Experimental v1.2 Sable / Create: Aeronautics tools are separately gated on NeoF
 
 MechAgent Bridge connects a local MCP client to Minecraft so it can inspect a Create factory, follow production, and make bounded changes in a work area you authorize. The project derives from [MCP Fabric](https://github.com/denfry/mcpfabric). It keeps the original MIT license, copyright and internal `mcpfabric` mod ID for compatibility.
 
-[GitHub Release v1.0.0](https://github.com/Rxwkovo/mcBridge/releases/tag/v1.0.0) · [NeoForge JAR](https://github.com/Rxwkovo/mcBridge/releases/download/v1.0.0/mechagent-bridge-neoforge-1.0.0.jar) · [MCP server ZIP](https://github.com/Rxwkovo/mcBridge/releases/download/v1.0.0/mechagent-bridge-mcp-server-1.0.0.zip) · [SHA-256](https://github.com/Rxwkovo/mcBridge/releases/download/v1.0.0/SHA256SUMS.txt)
+[GitHub Release v1.2.0](https://github.com/Rxwkovo/mcBridge/releases/tag/v1.2.0) · [Windows x64 Rust Core](https://github.com/Rxwkovo/mcBridge/releases/download/v1.2.0/mcbridge-1.2.0-windows-x86_64.zip) · [SHA-256](https://github.com/Rxwkovo/mcBridge/releases/download/v1.2.0/SHA256SUMS.txt)
 
 ```mermaid
 flowchart LR
-    A["Codex, Claude Code or another MCP client"] -->|stdio| B["MechAgent MCP server (Node.js)"]
-    B -->|Loopback HTTP and bearer token| C["MechAgent Bridge (NeoForge)"]
+    A["Codex, Claude Code or another MCP client"] -->|stdio| B["mcbridge.exe (Rust)"]
+    B -->|Loopback HTTP and bearer token| C["MechAgent Bridge (Fabric or NeoForge)"]
     C --> D["Minecraft server thread"]
     D --> E["Create networks and loaded Contraptions"]
     D --> F["Authorized work areas and telemetry"]
 ```
 
-## Supported setup
+## Reference setup for Create and flight tools
 
-| Component | v1.0.0 |
+The base bridge ships for 14 Fabric and 13 NeoForge targets. Pick exactly one matching JAR using `RELEASE-INFO.json`. Fabric requires Fabric API.
+
+| Component | v1.2.0 |
 | --- | --- |
 | Minecraft Java Edition | 1.21.1 |
 | NeoForge | 21.1.248 |
 | Create | 6.0.10 for Create tools |
 | Java | 21 |
-| Node.js for the MCP server | 22.16 or newer |
+| MCP runtime | Windows x64 Rust Core |
 
 Mechanomania 1.1.13.1 is the complete reference pack. The NeoForge bridge can also start without Create and reports Create tools as unavailable. See the [compatibility matrix](docs/COMPATIBILITY.md).
 
@@ -47,8 +49,8 @@ Mechanomania 1.1.13.1 is the complete reference pack. The NeoForge bridge can al
 
 1. Back up the world. Close Minecraft and place the GitHub Release JAR in the intended profile's `mods/` directory. Remove the prior MechAgent or MCP Fabric JAR from that directory. Both use the same mod ID.
 2. Start the profile and enter a world. Open `config/mcpfabric.config.json` in that profile. Keep `host` at `127.0.0.1`, `requireAuth` at `true` and `accessMode` at `READ_ONLY` for observation. Copy the `readToken` privately to your MCP client environment as `MCPFABRIC_TOKEN`. Set `writeDiscoveryFile` to `false` if you prefer to use only explicit credentials, then restart Minecraft.
-3. Extract the MCP server ZIP. In its extracted directory, run `npm ci --omit=dev --ignore-scripts`. The ZIP includes the compiled server and a lockfile. npm downloads the locked runtime dependencies. To build from the tagged source instead, run `npm ci` and `npm run build` inside `mcp-server/`.
-4. Point your local MCP client at `node` and the absolute path to the extracted `dist/index.js`. Set `MCPFABRIC_URL` to `http://127.0.0.1:25599` or your configured port, and start with `MCPFABRIC_TOOLSETS=world,readonly`. The client starts the stdio server on demand.
+3. Extract the Windows x64 Rust Core ZIP. Run `mcbridge.exe serve` for the dashboard at `http://127.0.0.1:25600/` and the HTTP MCP endpoint at `http://127.0.0.1:25600/mcp`.
+4. For stdio, point your local MCP client at the extracted `mcbridge.exe` with argument `stdio`. Set `MCPFABRIC_URL` to `http://127.0.0.1:25599` or your configured port, and start with `MCPFABRIC_TOOLSETS=world,readonly`. The client starts the stdio server on demand.
 
 Compare your downloads to `SHA256SUMS.txt`. On Windows use `Get-FileHash -Algorithm SHA256 <file>`. On Linux use `sha256sum -c SHA256SUMS.txt`.
 
@@ -58,8 +60,8 @@ For Codex, set `MCPFABRIC_TOKEN` to the read token in the environment that launc
 
 ```toml
 [mcp_servers.mechagent]
-command = "node"
-args = ["/absolute/path/to/mechagent/dist/index.js"]
+command = "C:/mcbridge/mcbridge.exe"
+args = ["stdio"]
 env_vars = ["MCPFABRIC_TOKEN"]
 
 [mcp_servers.mechagent.env]
@@ -72,8 +74,8 @@ MCPFABRIC_TOOLSETS = "world,readonly"
   "mcpServers": {
     "mechagent": {
       "type": "stdio",
-      "command": "node",
-      "args": ["/absolute/path/to/mechagent/dist/index.js"],
+      "command": "C:/mcbridge/mcbridge.exe",
+      "args": ["stdio"],
       "env": {
         "MCPFABRIC_TOKEN": "${MCPFABRIC_TOKEN}",
         "MCPFABRIC_URL": "http://127.0.0.1:25599",
@@ -105,7 +107,7 @@ PM12 started with empty production inventories and one Create creative motor. Wi
 ## Troubleshooting and removal
 
 - If the mod fails to load, check the exact game and loader versions, Java 21, and duplicate JARs with the `mcpfabric` mod ID. Verify which profile's `mods/` directory HMCL is using.
-- If MCP cannot connect, enter a world, check the port, and verify the token came from the same profile. Install the ZIP's runtime dependencies and use an absolute path to `dist/index.js`.
+- If MCP cannot connect, enter a world, check the port, and verify the token came from the same profile. Use an absolute path to `mcbridge.exe` with the `stdio` argument.
 - If a tool reports missing support or partial coverage, check the loaded chunk, dimension, Create version and access mode. `partial_restart_gap` marks a coverage gap across a reload. Factory Meter cannot guarantee exactly-once recovery.
 - To uninstall, remove the MCP client entry, close Minecraft and move the JAR out of `mods/`. Retain your world backup and telemetry data if you want to preserve the history. Remove or rotate local bridge credentials if they were shared.
 

@@ -117,6 +117,7 @@ impl Default for FlightState {
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Default)]
 pub struct ControlInputs {
+    #[serde(default)]
     pub throttle: f64,
 }
 
@@ -167,17 +168,22 @@ pub fn compute_aerodynamic_impulses(
     inputs: &ControlInputs,
     dt: f64,
 ) -> (ImpulseAccumulator, ForceBreakdown) {
-    let mut total = ImpulseAccumulator::default();
-    let mut breakdown = ForceBreakdown::default();
     if !dt.is_finite() || dt <= 0.0 {
-        return (total, breakdown);
+        return Default::default();
     }
+    let sail = sail_impulses(cfg, atmo, state, dt);
+    impulses_with_sails(cfg, atmo, state, inputs, dt, sail)
+}
 
+// At fixed state and positive dt, changing the throttle cannot change sail loads.
+pub(super) fn sail_impulses(
+    cfg: &AircraftConfig,
+    atmo: &Atmosphere,
+    state: &FlightState,
+    dt: f64,
+) -> ImpulseAccumulator {
+    let mut total = ImpulseAccumulator::default();
     let com = cfg.mass.center_plot;
-    let throttle = inputs.throttle.clamp(0.0, 1.0);
-    let g_sq = norm_sq(atmo.gravity_world);
-    let g_local = state.orient.rotate_inv(atmo.gravity_world);
-
     for sail in &cfg.sails {
         let (r_plot, v_plot, y_world) = point_kinematics(com, state, sail.pos_plot);
         let p = atmo.pressure_at(y_world);
@@ -192,9 +198,28 @@ pub fn compute_aerodynamic_impulses(
         let lift = scale(n, v_eff_norm * sail.k_lift * p * dt);
         let impulse = scale(add(add(d_par, d_0), lift), -1.0);
         let torque = cross(r_plot, impulse);
-        breakdown.sail.add_assign(impulse, torque);
         total.add_assign(impulse, torque);
     }
+    total
+}
+
+pub(super) fn impulses_with_sails(
+    cfg: &AircraftConfig,
+    atmo: &Atmosphere,
+    state: &FlightState,
+    inputs: &ControlInputs,
+    dt: f64,
+    sail: ImpulseAccumulator,
+) -> (ImpulseAccumulator, ForceBreakdown) {
+    let mut total = sail;
+    let mut breakdown = ForceBreakdown {
+        sail,
+        ..Default::default()
+    };
+    let com = cfg.mass.center_plot;
+    let throttle = inputs.throttle.clamp(0.0, 1.0);
+    let g_sq = norm_sq(atmo.gravity_world);
+    let g_local = state.orient.rotate_inv(atmo.gravity_world);
 
     for prop in &cfg.propellers {
         let (r_plot, v_plot, y_world) = point_kinematics(com, state, prop.pos_plot);

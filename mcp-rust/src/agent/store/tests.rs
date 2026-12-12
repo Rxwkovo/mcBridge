@@ -161,6 +161,34 @@ fn observation_rolls_back_then_reconciles_only_complete_scans() -> Result<()> {
 }
 
 #[test]
+fn observation_handles_cross_column_clusters_and_distinct_stacked_blocks() -> Result<()> {
+    let store = test_store()?;
+    let mut scan = json!({
+        "dimension": DIM, "player": {"x": 0, "y": 64, "z": 0},
+        "chunks": [
+            {"cx": -1, "cz": 0, "y": 64, "biome":"minecraft:plains", "counts":{}},
+            {"cx": 0, "cz": 0, "y": 64, "biome":"minecraft:plains", "counts":{}}
+        ],
+        "pois": [
+            {"id":"minecraft:chest","x":0,"y":64,"z":7},
+            {"id":"minecraft:chest","x":-1,"y":64,"z":7},
+            {"id":"minecraft:barrel","x":0,"y":64,"z":7},
+            {"id":"minecraft:barrel","x":0,"y":65,"z":7},
+            {"id":"minecraft:nether_portal","x":0,"y":64,"z":8},
+            {"id":"minecraft:nether_portal","x":0,"y":64,"z":2}
+        ],
+        "truncated":false
+    });
+    let first = store.observe(WORLD, &scan)?;
+    assert_eq!(first["added"].as_array().unwrap().len(), 4);
+    scan["pois"].as_array_mut().unwrap().reverse();
+    let second = store.observe(WORLD, &scan)?;
+    assert_eq!(second["added"], json!([]));
+    assert_eq!(second["gone"], json!([]));
+    Ok(())
+}
+
+#[test]
 fn map_keeps_frontier_and_resource_evidence() -> Result<()> {
     let store = test_store()?;
     let here = json!({"dim": DIM, "x": 8, "y": 64, "z": 8});

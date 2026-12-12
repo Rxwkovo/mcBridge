@@ -6,7 +6,12 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
-- Add opt-in runtime recipe metadata, reload epochs and bounded alternative production graphs for the v1.1-B experiment. Unknown contracts and incomplete material models remain explicit; these tools are not enabled in the stable release.
+## [1.2.0] - 2026-12-12
+
+- Ship 27 loader-specific Java mods and a standalone Windows x64 Rust Core with the refreshed monitoring dashboard.
+- Reduce repeated work in trim and layout search, dense POI scans, journal reads, factory queries and topology rendering.
+
+- Add opt-in runtime recipe metadata, reload epochs and bounded alternative production graphs for the v1.1-B experiment. Unknown contracts and incomplete material models remain explicit; these tools remain disabled by default.
 - Add opt-in NeoForge machine requirements and position-scoped production checks for v1.1-C. Graph captures expose strongly connected components, continuation boundaries and shared deterministic batch accounting.
 - Add opt-in v1.1-D native execution evidence, scoped item matching, mixer production and Depot delivery observations, and native sequence workpiece snapshots.
 - Add opt-in v1.1-E NeoForge provenance leases with audited native transfer records, local batch association, explicit origin ambiguity and bounded stock balances.

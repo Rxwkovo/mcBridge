@@ -70,63 +70,17 @@ jobs:
           fi
           echo "mode=$mode" >> "$GITHUB_OUTPUT"
           echo "version=$mod_version" >> "$GITHUB_OUTPUT"
-      - name: Enumerate 27-node Stonecutter shards for RC
+      - name: Enumerate 27-node Stonecutter shards for stable and RC
         id: matrix
-        if: steps.version_mode.outputs.mode == 'rc'
         shell: bash
         run: |
           node scripts/matrix-nodes.mjs --check
           shards="$(node scripts/matrix-nodes.mjs --ci-shards)"
           echo "shards=$shards" >> "$GITHUB_OUTPUT"
 
-  verify_stable:
-    name: Stable mod and MCP server verification
-    needs: classify
-    if: needs.classify.outputs.mode == 'stable'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v5
-        with:
-          distribution: temurin
-          java-version: |
-            21
-            25
-      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
-        with:
-          cache-read-only: ${{ github.event_name == 'pull_request' }}
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: mcp-server/package-lock.json
-      - name: Build and test the supported mod
-        run: ./gradlew :1.21.1-neoforge:build --no-daemon --max-workers=2 -Dorg.gradle.java.installations.fromEnv=JAVA_HOME_21_X64,JAVA_HOME_25_X64
-      - name: Check and test the MCP server
-        working-directory: mcp-server
-        run: |
-          npm ci
-          npm run typecheck
-          npm test
-      - name: Package and inspect stable release assets
-        run: |
-          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
-            node scripts/package-release.mjs "$GITHUB_REF_NAME"
-          else
-            node scripts/package-release.mjs
-          fi
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: mechagent-bridge
-          path: release-assets/
-          if-no-files-found: error
-
   ts_and_scripts:
     name: TS compatibility, catalogue parity, and packaging checks
     needs: classify
-    if: needs.classify.outputs.mode == 'rc'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -166,7 +120,6 @@ jobs:
   mod_matrix:
     name: Mod matrix (${{ matrix.id }})
     needs: classify
-    if: needs.classify.outputs.mode == 'rc'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: true
@@ -193,7 +146,7 @@ jobs:
       - name: Verify shard JAR metadata and stage artifacts
         shell: bash
         run: |
-          node scripts/package-release.mjs --rc --check-nodes "${{ join(matrix.nodes, ',') }}"
+          node scripts/package-release.mjs ${{ needs.classify.outputs.mode == 'rc' && '--rc' || '--stable-matrix' }} --check-nodes "${{ join(matrix.nodes, ',') }}"
           mkdir -p shard-artifacts
           for node in ${{ join(matrix.nodes, ' ') }}; do
             mkdir -p "shard-artifacts/versions/$node/build/libs"
@@ -208,7 +161,6 @@ jobs:
   windows_bridge_security:
     name: Windows Bridge security regressions
     needs: classify
-    if: needs.classify.outputs.mode == 'rc'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -225,15 +177,13 @@ jobs:
         run: .\gradlew.bat :1.21.1:test --no-daemon --max-workers=2 --tests "*McpConfigTest" --tests "*DiscoveryFileTest" --tests "*HttpBridgeServerTest"
 
   rust_windows_rc:
-    name: Rust Windows x64 Core RC
+    name: Rust Windows x64 Core
     needs: classify
-    if: needs.classify.outputs.mode == 'rc'
     uses: ./.github/workflows/rust-rc.yml
 
   rc_aggregate:
     name: Aggregate and verify 27 JARs + Windows x64 Rust Core
     needs: [classify, ts_and_scripts, mod_matrix, windows_bridge_security, rust_windows_rc]
-    if: needs.classify.outputs.mode == 'rc'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -255,14 +205,16 @@ jobs:
         with:
           name: mechagent-bridge-rust-windows-rc
           path: ${{ runner.temp }}/downloaded-rust-rc
-      - name: Package and hard-verify full RC public bundle (27 JARs + Rust Core)
+      - name: Package and verify full public bundle (27 JARs + Rust Core)
         shell: bash
+        env:
+          OUTPUT: ${{ needs.classify.outputs.mode == 'rc' && 'release-assets-rc' || 'release-assets' }}
         run: |
-          node scripts/package-release.mjs --rc --rust-dir "${{ runner.temp }}/downloaded-rust-rc" --require-clean
-          node scripts/package-release.mjs --rc --verify release-assets-rc --require-clean
-          (cd release-assets-rc && sha256sum -c SHA256SUMS.txt)
+          node scripts/package-release.mjs ${{ needs.classify.outputs.mode == 'rc' && '--rc' || '--stable-matrix' }} --rust-dir "${{ runner.temp }}/downloaded-rust-rc" --require-clean
+          node scripts/package-release.mjs ${{ needs.classify.outputs.mode == 'rc' && '--rc' || '--stable-matrix' }} --verify "$OUTPUT" --require-clean
+          (cd "$OUTPUT" && sha256sum -c SHA256SUMS.txt)
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: mechagent-bridge-rc
-          path: release-assets-rc/
+          name: ${{ needs.classify.outputs.mode == 'rc' && 'mechagent-bridge-rc' || 'mechagent-bridge-stable' }}
+          path: ${{ needs.classify.outputs.mode == 'rc' && 'release-assets-rc' || 'release-assets' }}/
           if-no-files-found: error

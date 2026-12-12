@@ -93,7 +93,7 @@ pub struct Catalogue {
     order: Vec<Tool>,
     instructions: String,
     untrusted_notice: String,
-    world: bool,
+    factory_validators: BTreeMap<String, jsonschema::Validator>,
     local_entries: BTreeMap<String, (LocalTool, jsonschema::Validator, Value)>,
     local_tools: Vec<Tool>,
     scriptable: BTreeMap<String, Arc<Checked>>,
@@ -215,6 +215,17 @@ impl Catalogue {
                 scriptable.insert(entry.definition.method.clone(), entry);
             }
         }
+        let mut factory_validators = BTreeMap::new();
+        if enabled.contains("world") {
+            for name in ["factory_overview", "factory_history"] {
+                let tool = factory_tool(name);
+                let schema = Value::Object((*tool.input_schema).clone());
+                let validator = jsonschema::validator_for(&schema)
+                    .map_err(|err| anyhow::anyhow!("Invalid schema for {name}: {err}"))?;
+                factory_validators.insert(name.to_owned(), validator);
+                order.push(tool);
+            }
+        }
         let mut local_entries = BTreeMap::new();
         let mut local_tools = Vec::new();
         for def in export.extensions {
@@ -243,7 +254,7 @@ impl Catalogue {
             order,
             instructions,
             untrusted_notice: export.untrusted_notice,
-            world: enabled.contains("world"),
+            factory_validators,
             local_entries,
             local_tools,
             scriptable,
@@ -636,9 +647,6 @@ impl ServerHandler for Mcp {
         _ctx: RequestContext<RoleServer>,
     ) -> Result<ListToolsResult, ErrorData> {
         let mut tools = self.catalogue.order.clone();
-        if self.catalogue.world {
-            tools.extend(["factory_overview", "factory_history"].map(factory_tool));
-        }
         tools.extend(self.catalogue.local_tools.iter().cloned());
         Ok(ListToolsResult::with_all_items(tools))
     }
@@ -724,9 +732,8 @@ impl ServerHandler for Mcp {
                 Ok(reply) => json_result(reply),
                 Err(err) => tool_error(err.to_string()),
             }
-        } else if self.catalogue.world && matches!(name, "factory_overview" | "factory_history") {
-            let schema = Value::Object((*factory_tool(name).input_schema).clone());
-            if !jsonschema::is_valid(&schema, &args) {
+        } else if let Some(validator) = self.catalogue.factory_validators.get(name) {
+            if !validator.is_valid(&args) {
                 return Ok(tool_error("Input validation error: invalid factory query").into());
             }
             self.factory
