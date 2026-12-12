@@ -48,7 +48,9 @@ function parseArgs(argv) {
   };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
-    if (arg === "--rc") {
+    if (arg === "--stable-matrix") {
+      opts.stableMatrix = true;
+    } else if (arg === "--rc") {
       opts.rc = true;
     } else if (arg === "--with-fabric") {
       opts.withFabric = true;
@@ -81,7 +83,7 @@ function parseArgs(argv) {
       }
     } else if (arg === "--help" || arg === "-h") {
       console.log(
-        "Usage: node scripts/package-release.mjs [v<version>] [--rc [--out <dir>] [--rust-dir <dir>] [--internal-ts-out <dir>] [--require-clean] [--verify [dir] [--require-publish-gate --ci-run-json <file> [--evidence <file>]]] [--check-nodes <a,b,...>]]"
+        "Usage: node scripts/package-release.mjs [v<version>] [--rc | --stable-matrix] [--out <dir>] [--rust-dir <dir>] [--internal-ts-out <dir>] [--require-clean] [--verify [dir] [--require-publish-gate --ci-run-json <file> [--evidence <file>]]] [--check-nodes <a,b,...>]]"
       );
       process.exit(0);
     } else if (!arg.startsWith("--") && opts.tag === undefined) {
@@ -90,7 +92,15 @@ function parseArgs(argv) {
       throw new Error(`Unknown argument: ${arg}`);
     }
   }
-  if (!opts.rc) {
+  if (opts.stableMatrix) {
+    assert.ok(!opts.rc, "Cannot combine --stable-matrix and --rc");
+    assert.ok(!opts.requirePublishGate && !opts.evidenceFile && !opts.ciRunJson, "RC evidence options require --rc");
+    assert.ok(!opts.internalTsOut && !opts.withFabric, "Unexpected stable matrix option");
+    assert.ok(!opts.checkNodes || !opts.verify, "Cannot combine --check-nodes and --verify");
+    opts.requireClean = true;
+    opts.out ??= "release-assets";
+    assert.notEqual(resolve(opts.out), resolve("release-assets-rc"), "Stable and RC output must be separate");
+  } else if (!opts.rc) {
     assert.ok(!opts.withFabric, "--with-fabric requires --rc");
     assert.ok(opts.out === undefined, "--out requires --rc");
     assert.ok(opts.rustDir === undefined, "--rust-dir requires --rc");
@@ -671,10 +681,12 @@ function packageInternalTsCompatibility(opts, version, stage) {
 function runRcPackage(opts, matrix, version) {
   const { gitAvailable, commit, worktreeClean } = readGitState(opts.requireClean);
   const out = resolve(opts.out ?? "release-assets-rc");
-  assert.notEqual(out, resolve("release-assets"), "Refusing to write RC artifacts into stable release-assets/");
+  if (opts.rc) assert.notEqual(out, resolve("release-assets"), "Refusing to write RC artifacts into stable release-assets/");
   assert.ok(!existsSync(out), `Refusing to overwrite existing RC output directory: ${out}`);
 
-  const stage = mkdtempSync(join(tmpdir(), "mechagent-rc-"));
+  if (opts.stableMatrix) assert.ok(opts.rustDir, "Stable releases require the Windows Rust bundle");
+  const manifestName = opts.rc ? "RC-BUILD-INFO.json" : "RELEASE-INFO.json";
+  const stage = mkdtempSync(join(tmpdir(), "mechagent-matrix-"));
   const stagedOutputs = new Set();
 
   try {
@@ -748,24 +760,24 @@ function runRcPackage(opts, matrix, version) {
       schemaVersion: 3,
       package: "mechagent-bridge",
       version,
-      prerelease: true,
-      stableRelease: false,
+      prerelease: !!opts.rc,
+      stableRelease: !opts.rc,
       publicScope: ["java-mods", "rust-core"],
       tsCompatibility: "internal-only",
       officialCandidate,
-      classification: officialCandidate ? "ci-release-candidate" : "local-diagnostic-candidate",
+      classification: !officialCandidate ? "local-diagnostic-candidate" : opts.rc ? "ci-release-candidate" : "stable",
       gitAvailable,
       commit,
       worktreeClean,
       ciProvenance,
       nodeCount: matrix.counts.total,
       matrixSummary: matrix.counts,
-      note: "Isolated RC public bundle (Java Mods + Rust Core only; TS compatibility build stays internal). Must not be published to v1.0/stable GitHub Releases.",
+      note: opts.stableMatrix ? "Stable Java mods and Windows x64 Rust Core. Experimental capabilities remain opt-in." : "Isolated RC public bundle (Java Mods + Rust Core only; TS compatibility build stays internal). Must not be published to v1.0/stable GitHub Releases.",
       rustCore: rustCoreInfo,
       nodes: nodeManifestEntries,
-      artifacts: [...filesBeforeManifest, "RC-BUILD-INFO.json"].sort(),
+      artifacts: [...filesBeforeManifest, manifestName].sort(),
     };
-    writeFileSync(join(out, "RC-BUILD-INFO.json"), JSON.stringify(rcInfo, null, 2) + "\n", { flag: "wx" });
+    writeFileSync(join(out, manifestName), JSON.stringify(rcInfo, null, 2) + "\n", { flag: "wx" });
 
     const checksums = readdirSync(out)
       .sort()
@@ -782,14 +794,19 @@ function runRcVerify(opts, matrix, version) {
   const outDir = resolve(opts.verifyDir);
   assert.ok(existsSync(outDir), `Missing RC verification directory: ${outDir}`);
 
-  const infoPath = join(outDir, "RC-BUILD-INFO.json");
+  const manifestName = opts.rc ? "RC-BUILD-INFO.json" : "RELEASE-INFO.json";
+  const infoPath = join(outDir, manifestName);
   assert.ok(existsSync(infoPath), `Missing RC-BUILD-INFO.json in ${outDir}`);
   const rcInfo = JSON.parse(read(infoPath));
 
   assert.equal(rcInfo.package, "mechagent-bridge");
   assert.equal(rcInfo.version, version, "RC-BUILD-INFO.json version mismatch");
-  assert.equal(rcInfo.prerelease, true, "RC-BUILD-INFO.json prerelease must be true");
-  assert.equal(rcInfo.stableRelease, false, "RC-BUILD-INFO.json stableRelease must be false");
+  assert.equal(rcInfo.prerelease, opts.rc, "Bundle prerelease mode mismatch");
+  assert.equal(rcInfo.stableRelease, !opts.rc, "Bundle stable mode mismatch");
+  if (opts.stableMatrix) {
+    assert.equal(rcInfo.classification, "stable");
+    assert.equal(rcInfo.rustCore?.target, "x86_64-pc-windows-msvc");
+  }
   assert.deepEqual(rcInfo.publicScope, ["java-mods", "rust-core"], "RC-BUILD-INFO.json publicScope must be [java-mods, rust-core]");
   assert.equal(rcInfo.tsCompatibility, "internal-only", "RC-BUILD-INFO.json tsCompatibility must be internal-only");
   assert.equal(rcInfo.nodeCount, matrix.counts.total, "RC-BUILD-INFO.json nodeCount mismatch");
@@ -808,7 +825,7 @@ function runRcVerify(opts, matrix, version) {
 
   const expectedFiles = [
     ...matrix.nodes.map((n) => n.releaseJarName),
-    "RC-BUILD-INFO.json",
+    manifestName,
   ];
 
   if (rcInfo.rustCore) {
@@ -892,7 +909,7 @@ function runRcVerify(opts, matrix, version) {
   }
 
   console.log(
-    `Verified RC bundle in ${basename(outDir)} (${version}, ${matrix.counts.total} JARs: ${matrix.counts.fabric} Fabric + ${matrix.counts.neoforge} NeoForge, commit ${rcInfo.commit ?? "unavailable"})`
+    `Verified matrix bundle in ${basename(outDir)} (${version}, ${matrix.counts.total} JARs: ${matrix.counts.fabric} Fabric + ${matrix.counts.neoforge} NeoForge, commit ${rcInfo.commit ?? "unavailable"})`
   );
 }
 
@@ -916,7 +933,7 @@ export function main(argv = process.argv.slice(2)) {
   assert.equal(pkg.private, true, "mcp-server/package.json private must be true");
   if (opts.tag !== undefined) assert.equal(opts.tag, "v" + version);
 
-  if (!opts.rc) {
+  if (!opts.rc && !opts.stableMatrix) {
     runStableRelease(opts, version);
     return;
   }

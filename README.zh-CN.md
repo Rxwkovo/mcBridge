@@ -4,15 +4,15 @@
 
 mcBridge 把 Minecraft 接到本机的 MCP 客户端。你可以用它查看游戏和工厂状态，监控 Create 动力网络、设备库存与生产记录。它由 **Rust Core** 和 **Java Mod** 两部分组成。
 
-## 下载 `1.1.0-rc.1`
+## 下载 `1.2.0`
 
 | 文件 | 适用环境 |
 | --- | --- |
-| `mcbridge-1.1.0-rc.1-windows-x86_64.zip` | Windows x64 的 Rust Core，解压后运行 `mcbridge.exe` |
-| `mechagent-bridge-fabric-1.1.0-rc.1+1.21.1.jar` | Minecraft Java 版 1.21.1、Fabric Loader、Fabric API、Java 21 |
-| `mechagent-bridge-neoforge-1.1.0-rc.1.jar` | Minecraft Java 版 1.21.1、NeoForge、Java 21 |
+| `mcbridge-1.2.0-windows-x86_64.zip` | Windows x64 的 Rust Core，解压后运行 `mcbridge.exe` |
+| `mechagent-bridge-fabric-1.2.0+mc1.21.1.jar` | Minecraft Java 版 1.21.1、Fabric Loader、Fabric API、Java 21 |
+| `mechagent-bridge-neoforge-1.2.0+mc1.21.1.jar` | Minecraft Java 版 1.21.1、NeoForge、Java 21 |
 
-在 GitHub 发布页下载一个 Core ZIP 和与你的加载器匹配的一个 JAR。用随包的 `SHA256SUMS.txt` 核对三种下载的校验值。 [下载页](https://github.com/Rxwkovo/mcBridge/releases/tag/v1.1.0-rc.1)
+上表以 1.21.1 为例。基础桥接提供 14 个 Fabric 和 13 个 NeoForge 构建。请在 `RELEASE-INFO.json` 中核对游戏、加载器和 Java 版本，再到 GitHub 发布页下载一个 Core ZIP 和与你的加载器匹配的一个 JAR。用随包的 `SHA256SUMS.txt` 核对所下载文件的校验值。 [下载页](https://github.com/Rxwkovo/mcBridge/releases/tag/v1.2.0)
 
 ## 安装与连接
 
