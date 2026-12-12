@@ -878,30 +878,39 @@ import org.joml.Vector3fc;
 		Object plotBox = plot == null ? null : invoke0(plot, "getBoundingBox");
 		Object massData = invoke0(subLevel, "getMassTracker");
 		Vector3dc com = massData == null ? null : asVec3(invoke0(massData, "getCenterOfMass"));
-		Quaterniondc orient = orientRaw instanceof Quaterniondc q ? q : new Quaterniond();
-		if (plotBox != null && com != null && Double.isFinite(com.x()) && Double.isFinite(com.y()) && Double.isFinite(com.z())) {
-			double pMinX = ((Number) invoke0(plotBox, "minX")).doubleValue();
-			double pMinY = ((Number) invoke0(plotBox, "minY")).doubleValue();
-			double pMinZ = ((Number) invoke0(plotBox, "minZ")).doubleValue();
-			double pMaxX = ((Number) invoke0(plotBox, "maxX")).doubleValue() + 1.0;
-			double pMaxY = ((Number) invoke0(plotBox, "maxY")).doubleValue() + 1.0;
-			double pMaxZ = ((Number) invoke0(plotBox, "maxZ")).doubleValue() + 1.0;
-			Vector3d corner = new Vector3d();
-			for (int ix = 0; ix < 2; ix++) {
-				for (int iy = 0; iy < 2; iy++) {
-					for (int iz = 0; iz < 2; iz++) {
-						corner.set(
-								(ix == 0 ? pMinX : pMaxX) - com.x(),
-								(iy == 0 ? pMinY : pMaxY) - com.y(),
-								(iz == 0 ? pMinZ : pMaxZ) - com.z());
-						orient.transform(corner).add(pos);
-						int cx = (int) Math.floor(corner.x);
-						int cy = (int) Math.floor(corner.y);
-						int cz = (int) Math.floor(corner.z);
-						if (!area.bounds().contains(cx, cy, cz)) {
-							throw new RpcException("forbidden",
-									"SubLevel bounding corner (" + cx + "," + cy + "," + cz + ") extends outside authorized area " + area.id() + ".");
-						}
+		if (!(orientRaw instanceof Quaterniondc orient) || !Double.isFinite(orient.lengthSquared())
+				|| Math.abs(orient.lengthSquared() - 1.0) > 1e-5
+				|| plotBox == null || com == null || !Double.isFinite(com.x())
+				|| !Double.isFinite(com.y()) || !Double.isFinite(com.z())) {
+			throw RpcException.unavailable("SubLevel bounds, orientation or center of mass unavailable.");
+		}
+		double pMinX = ((Number) invoke0(plotBox, "minX")).doubleValue();
+		double pMinY = ((Number) invoke0(plotBox, "minY")).doubleValue();
+		double pMinZ = ((Number) invoke0(plotBox, "minZ")).doubleValue();
+		double pMaxX = ((Number) invoke0(plotBox, "maxX")).doubleValue() + 1.0;
+		double pMaxY = ((Number) invoke0(plotBox, "maxY")).doubleValue() + 1.0;
+		double pMaxZ = ((Number) invoke0(plotBox, "maxZ")).doubleValue() + 1.0;
+		if (!(pMinX < pMaxX && pMinY < pMaxY && pMinZ < pMaxZ)) {
+			throw RpcException.unavailable("SubLevel plot bounds are empty or invalid.");
+		}
+		Vector3d corner = new Vector3d();
+		for (int ix = 0; ix < 2; ix++) {
+			for (int iy = 0; iy < 2; iy++) {
+				for (int iz = 0; iz < 2; iz++) {
+					corner.set(
+							(ix == 0 ? pMinX : pMaxX) - com.x(),
+							(iy == 0 ? pMinY : pMaxY) - com.y(),
+							(iz == 0 ? pMinZ : pMaxZ) - com.z());
+					orient.transform(corner).add(pos);
+					if (!Double.isFinite(corner.x) || !Double.isFinite(corner.y) || !Double.isFinite(corner.z)) {
+						throw RpcException.unavailable("SubLevel world bounds are non-finite.");
+					}
+					int cx = (int) Math.floor(corner.x);
+					int cy = (int) Math.floor(corner.y);
+					int cz = (int) Math.floor(corner.z);
+					if (!area.bounds().contains(cx, cy, cz)) {
+						throw new RpcException("forbidden",
+								"SubLevel bounding corner (" + cx + "," + cy + "," + cz + ") extends outside authorized area " + area.id() + ".");
 					}
 				}
 			}

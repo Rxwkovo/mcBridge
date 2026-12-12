@@ -271,28 +271,7 @@ pub fn solve_cruise_trim(
         );
     }
 
-    // Longitudinal static stability derivative d(tau_x)/d(pitch) at trim throttle.
-    let eval_pitch_torque = |p: f64| {
-        let st = FlightState {
-            pos_world: [0.0, altitude, 0.0],
-            orient: Quat::from_euler_yxz(0.0, p, 0.0),
-            vel_world: [0.0, 0.0, -forward_speed],
-            omega_world: [0.0; 3],
-        };
-        evaluate_static(
-            cfg,
-            atmo,
-            &st,
-            &ControlInputs {
-                throttle: best_throttle,
-            },
-            DEFAULT_SOLVER_DT,
-        )
-        .net_torque_plot[0]
-    };
-    let d_tau_dpitch = (eval_pitch_torque(best_pitch + STABILITY_DELTA_RAD)
-        - eval_pitch_torque(best_pitch - STABILITY_DELTA_RAD))
-        / (2.0 * STABILITY_DELTA_RAD);
+    let d_tau_dpitch = pitch_derivative(cfg, atmo, altitude, forward_speed, best_pitch, best_throttle);
 
     let weight = cfg.mass.mass * norm(atmo.gravity_world);
     let tol = CONVERGENCE_FORCE_TOL.max(1e-4 * weight);
@@ -306,6 +285,36 @@ pub fn solve_cruise_trim(
         pitch_stability_derivative: d_tau_dpitch,
         statically_stable: d_tau_dpitch < 0.0,
     }
+}
+
+/// Central difference in plot pitch at fixed throttle and world velocity.
+pub(super) fn pitch_derivative(
+    cfg: &AircraftConfig,
+    atmo: &Atmosphere,
+    altitude: f64,
+    forward_speed: f64,
+    pitch: f64,
+    throttle: f64,
+) -> f64 {
+    let eval_pitch_torque = |p: f64| {
+        let st = FlightState {
+            pos_world: [0.0, altitude, 0.0],
+            orient: Quat::from_euler_yxz(0.0, p, 0.0),
+            vel_world: [0.0, 0.0, -forward_speed],
+            omega_world: [0.0; 3],
+        };
+        evaluate_static(
+            cfg,
+            atmo,
+            &st,
+            &ControlInputs { throttle },
+            DEFAULT_SOLVER_DT,
+        )
+        .net_torque_plot[0]
+    };
+    (eval_pitch_torque(pitch + STABILITY_DELTA_RAD)
+        - eval_pitch_torque(pitch - STABILITY_DELTA_RAD))
+        / (2.0 * STABILITY_DELTA_RAD)
 }
 
 #[cfg(test)]

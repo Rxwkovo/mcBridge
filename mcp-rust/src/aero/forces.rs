@@ -117,6 +117,7 @@ impl Default for FlightState {
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Default)]
 pub struct ControlInputs {
+    #[serde(default)]
     pub throttle: f64,
 }
 

@@ -177,6 +177,7 @@ fn cube_inertia(mass: f64) -> Matrix {
 
 fn build_sail_pair(
     count: u32,
+    x_pos: f64,
     y_pos: f64,
     z_pos: f64,
     unit_mass: f64,
@@ -186,7 +187,9 @@ fn build_sail_pair(
     for idx in 0..count {
         let side = if idx % 2 == 0 { -1.0 } else { 1.0 };
         let span = 1.0 + f64::from(idx / 2);
-        let pos = [side * span, y_pos, z_pos];
+        // Keep the unpaired sail on the hull centerline.
+        let offset = if count % 2 == 1 && idx == count - 1 { 0.0 } else { side * span };
+        let pos = [x_pos + offset, y_pos, z_pos];
         sails.push(SailPart::standard(pos, [0.0, -1.0, 0.0]));
         if unit_mass > 0.0 {
             elems.push(MassElement {
@@ -283,6 +286,7 @@ impl ScoredLayout {
             perturbation_recovery: perturbation,
             constraint_violations: violations,
             uncertainty_notes: vec![
+                "Trim convergence checks linear force balance only. Inspect pitch torque before flight.".into(),
                 "Offline clean-room solver omits block-terrain collisions and attached kinematic contraption hinge limits.".into(),
                 "Actual engine assembly inertia may shift slightly if intermediate structural struts are placed.".into(),
             ],
@@ -374,6 +378,7 @@ pub fn optimize_layout(req: &OptimizeRequest) -> Result<OptimizeResult> {
                             elements.truncate(req.design_space.hull_elements.len());
                             let (mut sails, wing_elems) = build_sail_pair(
                                 wing_count,
+                                hull_com[0],
                                 hull_com[1],
                                 hull_com[2] + wing_z,
                                 req.design_space.sail_unit_mass,
@@ -382,6 +387,7 @@ pub fn optimize_layout(req: &OptimizeRequest) -> Result<OptimizeResult> {
 
                             let (tail_sails, tail_elems) = build_sail_pair(
                                 tail_count,
+                                hull_com[0],
                                 hull_com[1],
                                 hull_com[2] + tail_arm,
                                 req.design_space.sail_unit_mass,
@@ -467,15 +473,24 @@ pub fn optimize_layout(req: &OptimizeRequest) -> Result<OptimizeResult> {
                                     req.design_space.altitude,
                                     Quat::identity(),
                                 );
+                                let derivative = solver::pitch_derivative(
+                                    &cfg, &req.atmosphere, req.design_space.altitude,
+                                    0.0, 0.0, h.throttle,
+                                );
+                                if -derivative < req.constraints.min_stability_margin {
+                                    violations.push(format!(
+                                        "stability margin {:.3} < {:.3}",
+                                        -derivative, req.constraints.min_stability_margin
+                                    ));
+                                }
                                 let t = TrimSummary {
                                     converged: h.converged,
                                     throttle: h.throttle,
                                     pitch_deg: 0.0,
                                     residual_force_world: [0.0, h.vertical_force_residual, 0.0],
                                     pitch_torque_plot: h.net_torque_plot[0],
-                                    pitch_stability_derivative: 0.0,
-                                    // Pure hover thrust at a single point has neutral static pitch stability unless dual/balloon-stabilized.
-                                    statically_stable: false,
+                                    pitch_stability_derivative: derivative,
+                                    statically_stable: derivative < 0.0,
                                 };
                                 (t, 0.0)
                             } else {
@@ -661,6 +676,44 @@ mod tests {
         assert!(best.trim.statically_stable);
         assert!(-best.trim.pitch_stability_derivative >= 5.0);
         assert!(!best.uncertainty_notes.is_empty());
+    }
+
+    #[test]
+    fn sail_layout_follows_hull_centerline() {
+        let mut req: OptimizeRequest = serde_json::from_value(serde_json::json!({
+            "objective": "cruise_min_throttle",
+            "design_space": {
+                "hull_elements": sample_hull(), "wing_sail_counts": [4],
+                "tail_sail_counts": [1], "tail_z_arms": [3.0],
+                "propeller_max_thrusts": [150.0]
+            }
+        })).unwrap();
+        let first = optimize_layout(&req).unwrap().candidates.remove(0);
+        for elem in &mut req.design_space.hull_elements {
+            elem.center_plot[0] += 128.0;
+        }
+        let moved = optimize_layout(&req).unwrap().candidates.remove(0);
+        let xs: Vec<_> = moved.aircraft.sails.iter().map(|s| s.pos_plot[0]).collect();
+        assert_eq!(xs, [128.0, 130.0, 127.0, 131.0, 129.0]);
+        assert!((moved.layout.center_of_mass_plot[0] - 129.0).abs() < 1e-10);
+        assert!((first.trim.pitch_torque_plot - moved.trim.pitch_torque_plot).abs() < 1e-9);
+    }
+
+    #[test]
+    fn hover_margin_distinguishes_neutral_and_balloon_layouts() {
+        let req: OptimizeRequest = serde_json::from_value(serde_json::json!({
+            "objective": "hover_min_throttle",
+            "design_space": {
+                "hull_elements": sample_hull(), "balloon_lift_factors": [0.0, 1.0],
+                "propeller_max_thrusts": [150.0]
+            },
+            "constraints": {"min_stability_margin": 1.0}
+        })).unwrap();
+        let result = optimize_layout(&req).unwrap();
+        assert_eq!(result.feasible_count, 1);
+        assert!(result.candidates[0].trim.statically_stable);
+        assert_eq!(result.candidates[0].layout.balloon_lift_factor, 1.0);
+        assert!(!result.candidates[1].feasible);
     }
 
     #[test]
