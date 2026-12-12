@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::aero::atmosphere::Atmosphere;
 use crate::aero::forces::{
-    compute_aerodynamic_impulses, AircraftConfig, ControlInputs, FlightState, ForceBreakdown,
+    AircraftConfig, ControlInputs, FlightState, ForceBreakdown, impulses_with_sails, sail_impulses,
 };
 use crate::aero::mass::Vector;
 use crate::aero::math::{add, norm, scale, Quat};
@@ -58,19 +58,29 @@ pub fn evaluate_static(
     } else {
         DEFAULT_SOLVER_DT
     };
-    let (imp, breakdown) = compute_aerodynamic_impulses(cfg, atmo, state, inputs, safe_dt);
-    let aero_force_world = scale(state.orient.normalized().rotate(imp.linear_plot), 1.0 / safe_dt);
+    static_evaluator(cfg, atmo, state, safe_dt)(inputs.throttle)
+}
+
+fn static_evaluator<'a>(
+    cfg: &'a AircraftConfig,
+    atmo: &'a Atmosphere,
+    state: &'a FlightState,
+    dt: f64,
+) -> impl Fn(f64) -> StaticEvaluation + 'a {
+    let sail = sail_impulses(cfg, atmo, state, dt);
+    let orient = state.orient.normalized();
     let gravity_force_world = scale(atmo.gravity_world, cfg.mass.mass);
-    // Match sim's velocity fixed point: v_next = (v + (F_aero+F_grav)/m * dt)/(1 + universal_drag * dt) == v
-    // holds iff F_aero + F_grav - m * universal_drag * v == 0.
-    let universal_drag_force_world = scale(state.vel_world, -cfg.mass.mass * atmo.universal_drag);
-    StaticEvaluation {
-        net_force_world: add(
-            add(gravity_force_world, aero_force_world),
-            universal_drag_force_world,
-        ),
-        net_torque_plot: scale(imp.angular_plot, 1.0 / safe_dt),
-        breakdown,
+    // At trim, v + (F_aero + F_grav) * dt / m == v * (1 + universal_drag * dt).
+    let drag = scale(state.vel_world, -cfg.mass.mass * atmo.universal_drag);
+    move |throttle| {
+        let inputs = ControlInputs { throttle };
+        let (imp, breakdown) = impulses_with_sails(cfg, atmo, state, &inputs, dt, sail);
+        let aero = scale(orient.rotate(imp.linear_plot), 1.0 / dt);
+        StaticEvaluation {
+            net_force_world: add(add(gravity_force_world, aero), drag),
+            net_torque_plot: scale(imp.angular_plot, 1.0 / dt),
+            breakdown,
+        }
     }
 }
 
@@ -122,15 +132,7 @@ pub fn solve_hover_trim(
         omega_world: [0.0; 3],
     };
 
-    let eval_at = |throttle: f64| {
-        evaluate_static(
-            cfg,
-            atmo,
-            &state,
-            &ControlInputs { throttle },
-            DEFAULT_SOLVER_DT,
-        )
-    };
+    let eval_at = static_evaluator(cfg, atmo, &state, DEFAULT_SOLVER_DT);
 
     let throttle = bisect_unit_interval(|t| eval_at(t).net_force_world[1]);
 
@@ -161,15 +163,7 @@ fn solve_throttle_for_forward_balance(
         omega_world: [0.0; 3],
     };
 
-    let eval_at = |throttle: f64| {
-        evaluate_static(
-            cfg,
-            atmo,
-            &state,
-            &ControlInputs { throttle },
-            DEFAULT_SOLVER_DT,
-        )
-    };
+    let eval_at = static_evaluator(cfg, atmo, &state, DEFAULT_SOLVER_DT);
 
     let throttle = bisect_unit_interval(|t| eval_at(t).net_force_world[2]);
     (throttle, eval_at(throttle))

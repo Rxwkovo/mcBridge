@@ -118,26 +118,35 @@ impl Factory {
         let state = self.state.read().await;
         let mut series = Vec::new();
         if let Some(world) = state.world.as_deref() {
-            for (key, label) in state
-                .series
-                .iter()
-                .filter(|(key, _)| id.is_none_or(|id| id == *key))
-                .take(8)
-            {
-                let mut values: Vec<Value> = state
+            let selected: Vec<_> = match id {
+                Some(key) => state.series.get_key_value(key).into_iter().collect(),
+                None => state.series.iter().take(8).collect(),
+            };
+            if !selected.is_empty() {
+                // Select the newest matching frames once, preserving gaps for missing readings.
+                let frames: Vec<_> = state
                     .frames
                     .iter()
                     .rev()
                     .filter(|frame| frame.world == world && frame.timestamp >= since)
                     .take(limit.clamp(1, MAX_FRAMES))
-                    .map(|frame| json!([frame.timestamp, frame.values.get(key)]))
                     .collect();
-                values.reverse();
-                series.push(json!({"id":key,"label":label,"points":values}));
+                for (key, label) in selected {
+                    let points = frames
+                        .iter()
+                        .rev()
+                        .map(|frame| json!([frame.timestamp, frame.values.get(key)]))
+                        .collect();
+                    let mut row = json!({"id":key,"label":label});
+                    row["points"] = Value::Array(points);
+                    series.push(row);
+                }
             }
         }
-        json!({"status":state.snapshot["status"],"series":series,
-            "truncated":id.is_none() && state.series.len() > series.len()})
+        let truncated = id.is_none() && state.series.len() > series.len();
+        let mut result = json!({"status":state.snapshot["status"],"truncated":truncated});
+        result["series"] = Value::Array(series);
+        result
     }
 }
 
@@ -635,4 +644,38 @@ fn append_frame(path: &Path, frame: &Frame) -> Result<()> {
     line.push(b'\n');
     file.write_all(&line)?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn history_selects_latest_world_frames_and_retains_missing_values() {
+        let factory = Factory::default();
+        {
+            let mut state = factory.state.write().await;
+            state.world = Some("current".into());
+            for n in 0..9 {
+                state.series.insert(format!("s{n}"), format!("metric {n}"));
+            }
+            for (world, timestamp) in [("current", 1), ("current", 2), ("other", 3), ("current", 4)] {
+                state.frames.push_back(Frame {
+                    world: world.into(),
+                    timestamp,
+                    values: BTreeMap::from([("s8".into(), timestamp as f64)]),
+                });
+            }
+        }
+        let all = factory.history(None, 0, 2).await;
+        assert_eq!(all["truncated"], true);
+        assert_eq!(all["series"].as_array().unwrap().len(), 8);
+        assert_eq!(all["series"][0]["points"], json!([[2, null], [4, null]]));
+        let one = factory.history(Some("s8"), 2, 720).await;
+        assert_eq!(one["truncated"], false);
+        assert_eq!(one["series"][0]["points"], json!([[2, 2.0], [4, 4.0]]));
+        assert_eq!(factory.history(Some("unknown"), 0, 1).await["series"], json!([]));
+        factory.state.write().await.world = None;
+        assert_eq!(factory.history(None, 0, 1).await["series"], json!([]));
+    }
 }

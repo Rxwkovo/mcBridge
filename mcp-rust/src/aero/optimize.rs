@@ -199,6 +199,99 @@ fn build_sail_pair(
     (sails, elems)
 }
 
+// Perturbation diagnostics do not participate in ranking. Keep only the best
+// layouts and simulate them after all candidates have been scored.
+struct ScoredLayout {
+    score: f64,
+    layout: LayoutSummary,
+    trim: TrimSummary,
+    pitch_rad: f64,
+    violations: Vec<String>,
+    aircraft: AircraftConfig,
+}
+
+impl ScoredLayout {
+    fn feasible(&self) -> bool {
+        self.violations.is_empty()
+    }
+
+    fn finish(self, rank: usize, req: &OptimizeRequest) -> CandidateEvaluation {
+        let feasible = self.feasible();
+        let Self {
+            score,
+            layout,
+            trim,
+            pitch_rad,
+            violations,
+            aircraft,
+        } = self;
+        let velocity = if req.objective == OptimizeObjective::HoverMinThrottle {
+            [0.0; 3]
+        } else {
+            [0.0, 0.0, -req.design_space.forward_speed]
+        };
+        let disturbance_deg = 5.0_f64;
+        let sim_start = FlightState {
+            pos_world: [0.0, req.design_space.altitude, 0.0],
+            orient: Quat::from_euler_yxz(0.0, pitch_rad + disturbance_deg.to_radians(), 0.0),
+            vel_world: velocity,
+            omega_world: [0.0; 3],
+        };
+        let sim_res = sim::simulate(
+            &aircraft,
+            &req.atmosphere,
+            sim_start,
+            &ControlInputs { throttle: trim.throttle },
+            &SimConfig {
+                ticks: 20,
+                substeps_per_tick: 2,
+                sample_stride: 1,
+                ..Default::default()
+            },
+        );
+        let max_abs_omega = sim_res
+            .samples
+            .iter()
+            .map(|s| s.state.omega_world[0].abs())
+            .fold(0.0_f64, f64::max);
+        let perturbation = PerturbationCheck {
+            initial_pitch_disturbance_deg: disturbance_deg,
+            simulated_seconds: 1.0,
+            final_pitch_rate_rad_s: sim_res.final_state.omega_world[0],
+            max_abs_pitch_rate_rad_s: max_abs_omega,
+            altitude_delta_m: sim_res.final_state.pos_world[1] - req.design_space.altitude,
+        };
+
+        let rationale = if feasible {
+            format!(
+                "Feasible trim at throttle {:.1}%, pitch {:.2} deg, stability d(tau_x)/d(pitch)={:.2} N*m/rad, 1s perturbed |omega_x|_max={:.3} rad/s.",
+                trim.throttle * 100.0,
+                trim.pitch_deg,
+                trim.pitch_stability_derivative,
+                max_abs_omega
+            )
+        } else {
+            format!("Infeasible: {}", violations.join("; "))
+        };
+
+        CandidateEvaluation {
+            rank,
+            feasible,
+            score,
+            layout,
+            trim,
+            perturbation_recovery: perturbation,
+            constraint_violations: violations,
+            uncertainty_notes: vec![
+                "Offline clean-room solver omits block-terrain collisions and attached kinematic contraption hinge limits.".into(),
+                "Actual engine assembly inertia may shift slightly if intermediate structural struts are placed.".into(),
+            ],
+            rationale,
+            aircraft,
+        }
+    }
+}
+
 pub fn optimize_layout(req: &OptimizeRequest) -> Result<OptimizeResult> {
     if req.design_space.hull_elements.is_empty() {
         bail!("design_space.hull_elements must not be empty");
@@ -246,7 +339,11 @@ pub fn optimize_layout(req: &OptimizeRequest) -> Result<OptimizeResult> {
         req.design_space.balloon_lift_factors.clone()
     };
 
-    let mut evaluated: Vec<CandidateEvaluation> = Vec::new();
+    let keep = req.design_space.top_k.clamp(1, MAX_TOP_K);
+    let mut best: Vec<ScoredLayout> = Vec::with_capacity(keep);
+    let mut elements = req.design_space.hull_elements.clone();
+    let mut evaluated_candidates = 0;
+    let mut feasible_count = 0;
     let mut attempts = 0usize;
     let mut truncated_by_budget = false;
 
@@ -274,7 +371,7 @@ pub fn optimize_layout(req: &OptimizeRequest) -> Result<OptimizeResult> {
                             }
                             attempts += 1;
 
-                            let mut elements = req.design_space.hull_elements.clone();
+                            elements.truncate(req.design_space.hull_elements.len());
                             let (mut sails, wing_elems) = build_sail_pair(
                                 wing_count,
                                 hull_com[1],
@@ -363,7 +460,7 @@ pub fn optimize_layout(req: &OptimizeRequest) -> Result<OptimizeResult> {
                                 ));
                             }
 
-                            let (trim, sim_start, sim_inputs) = if is_hover {
+                            let (trim, pitch_rad) = if is_hover {
                                 let h = solver::solve_hover_trim(
                                     &cfg,
                                     &req.atmosphere,
@@ -380,17 +477,7 @@ pub fn optimize_layout(req: &OptimizeRequest) -> Result<OptimizeResult> {
                                     // Pure hover thrust at a single point has neutral static pitch stability unless dual/balloon-stabilized.
                                     statically_stable: false,
                                 };
-                                let st = FlightState {
-                                    pos_world: [0.0, req.design_space.altitude, 0.0],
-                                    orient: Quat::from_euler_yxz(
-                                        0.0,
-                                        5.0_f64.to_radians(),
-                                        0.0,
-                                    ),
-                                    vel_world: [0.0; 3],
-                                    omega_world: [0.0; 3],
-                                };
-                                (t, st, ControlInputs { throttle: h.throttle })
+                                (t, 0.0)
                             } else {
                                 let c = solver::solve_cruise_trim(
                                     &cfg,
@@ -425,17 +512,7 @@ pub fn optimize_layout(req: &OptimizeRequest) -> Result<OptimizeResult> {
                                         req.constraints.max_pitch_deg
                                     ));
                                 }
-                                let st = FlightState {
-                                    pos_world: [0.0, req.design_space.altitude, 0.0],
-                                    orient: Quat::from_euler_yxz(
-                                        0.0,
-                                        c.pitch_rad + 5.0_f64.to_radians(),
-                                        0.0,
-                                    ),
-                                    vel_world: [0.0, 0.0, -req.design_space.forward_speed],
-                                    omega_world: [0.0; 3],
-                                };
-                                (t, st, ControlInputs { throttle: c.throttle })
+                                (t, c.pitch_rad)
                             };
 
                             if !trim.converged {
@@ -447,32 +524,6 @@ pub fn optimize_layout(req: &OptimizeRequest) -> Result<OptimizeResult> {
                                     trim.throttle, req.constraints.max_throttle
                                 ));
                             }
-
-                            let sim_res = sim::simulate(
-                                &cfg,
-                                &req.atmosphere,
-                                sim_start,
-                                &sim_inputs,
-                                &SimConfig {
-                                    substeps_per_tick: 2,
-                                    ticks: 20,
-                                    max_substeps: 4000,
-                                    sample_stride: 1,
-                                },
-                            );
-                            let max_abs_omega = sim_res
-                                .samples
-                                .iter()
-                                .map(|s| s.state.omega_world[0].abs())
-                                .fold(0.0_f64, f64::max);
-                            let perturbation = PerturbationCheck {
-                                initial_pitch_disturbance_deg: 5.0,
-                                simulated_seconds: 1.0,
-                                final_pitch_rate_rad_s: sim_res.final_state.omega_world[0],
-                                max_abs_pitch_rate_rad_s: max_abs_omega,
-                                altitude_delta_m: sim_res.final_state.pos_world[1]
-                                    - req.design_space.altitude,
-                            };
 
                             let feasible = violations.is_empty();
                             let mass_ratio = added_mass / hull_props.mass.max(1.0);
@@ -495,21 +546,23 @@ pub fn optimize_layout(req: &OptimizeRequest) -> Result<OptimizeResult> {
                                 1000.0 + (violations.len() as f64) * 100.0 + base_score.abs()
                             };
 
-                            let rationale = if feasible {
-                                format!(
-                                    "Feasible trim at throttle {:.1}%, pitch {:.2} deg, stability d(tau_x)/d(pitch)={:.2} N*m/rad, 1s perturbed |omega_x|_max={:.3} rad/s.",
-                                    trim.throttle * 100.0,
-                                    trim.pitch_deg,
-                                    trim.pitch_stability_derivative,
-                                    max_abs_omega
-                                )
-                            } else {
-                                format!("Infeasible: {}", violations.join("; "))
-                            };
-
-                            evaluated.push(CandidateEvaluation {
-                                rank: 0,
-                                feasible,
+                            evaluated_candidates += 1;
+                            feasible_count += usize::from(feasible);
+                            // Insert after ties to preserve the enumeration order of a stable sort.
+                            let index = best.partition_point(|other| {
+                                if other.feasible() == feasible {
+                                    other.score.total_cmp(&score).is_le()
+                                } else {
+                                    other.feasible()
+                                }
+                            });
+                            if index >= keep {
+                                continue;
+                            }
+                            if best.len() == keep {
+                                best.pop();
+                            }
+                            let candidate = ScoredLayout {
                                 score,
                                 layout: LayoutSummary {
                                     wing_sail_count: wing_count,
@@ -523,15 +576,11 @@ pub fn optimize_layout(req: &OptimizeRequest) -> Result<OptimizeResult> {
                                     center_of_mass_plot: agg.center_plot,
                                 },
                                 trim,
-                                perturbation_recovery: perturbation,
-                                constraint_violations: violations,
-                                uncertainty_notes: vec![
-                                    "Offline clean-room solver omits block-terrain collisions and attached kinematic contraption hinge limits.".into(),
-                                    "Actual engine assembly inertia may shift slightly if intermediate structural struts are placed.".into(),
-                                ],
-                                rationale,
+                                pitch_rad,
+                                violations,
                                 aircraft: cfg,
-                            });
+                            };
+                            best.insert(index, candidate);
                         }
                     }
                 }
@@ -539,26 +588,18 @@ pub fn optimize_layout(req: &OptimizeRequest) -> Result<OptimizeResult> {
         }
     }
 
-    evaluated.sort_by(|a, b| {
-        b.feasible
-            .cmp(&a.feasible)
-            .then_with(|| a.score.total_cmp(&b.score))
-    });
-
-    let feasible_count = evaluated.iter().filter(|c| c.feasible).count();
-    let evaluated_candidates = evaluated.len();
-    let keep = req.design_space.top_k.clamp(1, MAX_TOP_K);
-    evaluated.truncate(keep);
-    for (idx, candidate) in evaluated.iter_mut().enumerate() {
-        candidate.rank = idx + 1;
-    }
+    let candidates = best
+        .into_iter()
+        .enumerate()
+        .map(|(idx, layout)| layout.finish(idx + 1, req))
+        .collect();
 
     Ok(OptimizeResult {
         evaluated_candidates,
         feasible_count,
         budget_cap: MAX_OPTIMIZE_CANDIDATES,
         truncated_by_budget,
-        candidates: evaluated,
+        candidates,
     })
 }
 
@@ -620,6 +661,65 @@ mod tests {
         assert!(best.trim.statically_stable);
         assert!(-best.trim.pitch_stability_derivative >= 5.0);
         assert!(!best.uncertainty_notes.is_empty());
+    }
+
+    #[test]
+    fn top_k_counts_all_layouts_and_preserves_ties_and_diagnostics() {
+        // With no wings, changing the offset identifies equal-score layouts.
+        let mut req: OptimizeRequest = serde_json::from_value(serde_json::json!({
+            "objective": "hover_min_throttle",
+            "design_space": {
+                "hull_elements": sample_hull(),
+                "wing_z_offsets": [3.0, 1.0, 4.0],
+                "propeller_max_thrusts": [10.0, 150.0, 300.0],
+                "top_k": 2
+            }
+        }))
+        .unwrap();
+        let result = optimize_layout(&req).unwrap();
+        assert_eq!((result.evaluated_candidates, result.feasible_count), (9, 6));
+        assert_eq!(result.candidates.len(), 2);
+        assert!(!result.truncated_by_budget);
+
+        for (idx, offset) in [3.0, 1.0].into_iter().enumerate() {
+            let candidate = &result.candidates[idx];
+            assert_eq!(candidate.rank, idx + 1);
+            assert_eq!(candidate.layout.wing_z_offset, offset);
+            assert_eq!(candidate.layout.propeller_max_thrust, 300.0);
+            req.design_space.wing_z_offsets = vec![offset];
+            req.design_space.propeller_max_thrusts = vec![300.0];
+            let mut single = optimize_layout(&req).unwrap().candidates.remove(0);
+            single.rank = idx + 1;
+            assert_eq!(
+                serde_json::to_value(candidate).unwrap(),
+                serde_json::to_value(single).unwrap()
+            );
+        }
+    }
+
+    #[test]
+    fn top_k_limit_does_not_signal_budget_truncation() {
+        let mut req: OptimizeRequest = serde_json::from_value(serde_json::json!({
+            "objective": "hover_min_throttle",
+            "design_space": {
+                "hull_elements": sample_hull(),
+                "propeller_max_thrusts": vec![150.0; MAX_OPTIMIZE_CANDIDATES],
+                "top_k": 0
+            }
+        }))
+        .unwrap();
+        let exact = optimize_layout(&req).unwrap();
+        assert_eq!(exact.evaluated_candidates, MAX_OPTIMIZE_CANDIDATES);
+        assert_eq!(exact.candidates.len(), 1);
+        assert!(!exact.truncated_by_budget);
+
+        req.design_space.top_k = MAX_TOP_K + 1;
+        req.design_space.propeller_max_thrusts.push(300.0);
+        let capped = optimize_layout(&req).unwrap();
+        assert_eq!(capped.feasible_count, MAX_OPTIMIZE_CANDIDATES);
+        assert_eq!(capped.candidates.len(), MAX_TOP_K);
+        assert!(capped.truncated_by_budget);
+        assert_eq!(capped.candidates[0].layout.propeller_max_thrust, 150.0);
     }
 
     #[test]

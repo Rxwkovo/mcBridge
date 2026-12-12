@@ -254,8 +254,8 @@ struct OptimizeLayoutArgs {
 pub fn dispatch(name: &str, args: &Value) -> Result<Value> {
     match name {
         "aero_evaluate_static" => {
-            let parsed: EvaluateStaticArgs =
-                serde_json::from_value(args.clone()).context("invalid aero_evaluate_static args")?;
+            let parsed =
+                EvaluateStaticArgs::deserialize(args).context("invalid aero_evaluate_static args")?;
             let cfg = parsed.aircraft.resolve()?;
             let atmo = parsed.atmosphere.resolve();
             let state = FlightState::from(parsed.state);
@@ -269,8 +269,8 @@ pub fn dispatch(name: &str, args: &Value) -> Result<Value> {
             Ok(serde_json::to_value(res)?)
         }
         "aero_solve_trim" => {
-            let parsed: SolveTrimArgs =
-                serde_json::from_value(args.clone()).context("invalid aero_solve_trim args")?;
+            let parsed =
+                SolveTrimArgs::deserialize(args).context("invalid aero_solve_trim args")?;
             let cfg = parsed.aircraft.resolve()?;
             let atmo = parsed.atmosphere.resolve();
             match parsed.mode {
@@ -288,8 +288,8 @@ pub fn dispatch(name: &str, args: &Value) -> Result<Value> {
             }
         }
         "aero_simulate" => {
-            let parsed: SimulateArgs =
-                serde_json::from_value(args.clone()).context("invalid aero_simulate args")?;
+            let parsed =
+                SimulateArgs::deserialize(args).context("invalid aero_simulate args")?;
             let cfg = parsed.aircraft.resolve()?;
             let atmo = parsed.atmosphere.resolve();
             let state = FlightState::from(parsed.initial_state);
@@ -298,8 +298,8 @@ pub fn dispatch(name: &str, args: &Value) -> Result<Value> {
             Ok(serde_json::to_value(res)?)
         }
         "aero_optimize_layout" => {
-            let parsed: OptimizeLayoutArgs =
-                serde_json::from_value(args.clone()).context("invalid aero_optimize_layout args")?;
+            let parsed =
+                OptimizeLayoutArgs::deserialize(args).context("invalid aero_optimize_layout args")?;
             let req = OptimizeRequest {
                 objective: parsed.objective,
                 design_space: parsed.design_space,
